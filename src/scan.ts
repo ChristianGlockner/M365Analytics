@@ -16,9 +16,9 @@ export function loadCatalogs() {
   }
 }
 
-export async function runScan(db: Store, connectionId: string) {
-  const connection = getConnection(db, connectionId)
-  if (!connection) throw new Error('Verbindung nicht gefunden')
+export async function runScan(db: Store, connectionId: string, ownerSub: string) {
+  const connection = getConnection(db, connectionId, ownerSub)
+  if (!connection) return null
   const scan = insertScan(db, connectionId)
   const catalogs = loadCatalogs()
   try {

@@ -31,7 +31,8 @@ export function openStore(path: string) {
     CREATE TABLE IF NOT EXISTS customers (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      owner_sub TEXT NOT NULL DEFAULT ''
     );
     CREATE TABLE IF NOT EXISTS connections (
       id TEXT PRIMARY KEY,
@@ -65,51 +66,81 @@ export function openStore(path: string) {
       PRIMARY KEY (scan_id, finding_id)
     );
   `)
+  const columns = db.prepare(`PRAGMA table_info(customers)`).all() as { name: string }[]
+  if (!columns.some((column) => column.name === 'owner_sub')) {
+    db.exec(`ALTER TABLE customers ADD COLUMN owner_sub TEXT NOT NULL DEFAULT ''`)
+  }
   return db
 }
 
-export function seedFixture(db: DatabaseSync) {
-  const existing = db.prepare(`SELECT id FROM connections WHERE kind = 'fixture'`).get()
+export function seedFixture(db: DatabaseSync, ownerSub: string) {
+  const existing = db.prepare(
+    `SELECT connections.id FROM connections
+     JOIN customers ON customers.id = connections.customer_id
+     WHERE connections.kind = 'fixture' AND customers.owner_sub = ?`,
+  ).get(ownerSub)
   if (existing) return
   const now = new Date().toISOString()
   const customerId = crypto.randomUUID()
   const connectionId = crypto.randomUUID()
-  db.prepare(`INSERT INTO customers (id, name, created_at) VALUES (?, ?, ?)`).run(customerId, 'Beispieltenant', now)
+  db.prepare(`INSERT INTO customers (id, name, created_at, owner_sub) VALUES (?, ?, ?, ?)`).run(
+    customerId,
+    'Beispieltenant',
+    now,
+    ownerSub,
+  )
   db.prepare(
     `INSERT INTO connections (id, customer_id, label, kind, tenant_id, client_id, client_secret, created_at)
      VALUES (?, ?, ?, 'fixture', NULL, NULL, NULL, ?)`,
   ).run(connectionId, customerId, 'Fixture', now)
 }
 
-export function listCustomers(db: DatabaseSync): Customer[] {
-  return db.prepare(`SELECT id, name, created_at AS createdAt FROM customers ORDER BY name`).all() as Customer[]
+export function listCustomers(db: DatabaseSync, ownerSub: string): Customer[] {
+  return db.prepare(
+    `SELECT id, name, created_at AS createdAt FROM customers WHERE owner_sub = ? ORDER BY name`,
+  ).all(ownerSub) as Customer[]
 }
 
-export function insertCustomer(db: DatabaseSync, name: string): Customer {
+export function insertCustomer(db: DatabaseSync, ownerSub: string, name: string): Customer {
   const customer = { id: crypto.randomUUID(), name, createdAt: new Date().toISOString() }
-  db.prepare(`INSERT INTO customers (id, name, created_at) VALUES (?, ?, ?)`).run(customer.id, customer.name, customer.createdAt)
+  db.prepare(`INSERT INTO customers (id, name, created_at, owner_sub) VALUES (?, ?, ?, ?)`).run(
+    customer.id,
+    customer.name,
+    customer.createdAt,
+    ownerSub,
+  )
   return customer
 }
 
-export function getConnection(db: DatabaseSync, id: string): Connection | undefined {
-  return db.prepare(
-    `SELECT id, customer_id AS customerId, label, kind, tenant_id AS tenantId, client_id AS clientId,
-            client_secret AS clientSecret, created_at AS createdAt
-     FROM connections WHERE id = ?`,
-  ).get(id) as Connection | undefined
+function customerOwned(db: DatabaseSync, ownerSub: string, customerId: string) {
+  return db.prepare(`SELECT id FROM customers WHERE id = ? AND owner_sub = ?`).get(customerId, ownerSub)
 }
 
-export function listConnections(db: DatabaseSync, customerId?: string) {
-  const sql = `SELECT id, customer_id AS customerId, label, kind, tenant_id AS tenantId, client_id AS clientId, created_at AS createdAt
-               FROM connections ${customerId ? 'WHERE customer_id = ?' : ''} ORDER BY label`
-  const rows = (customerId ? db.prepare(sql).all(customerId) : db.prepare(sql).all()) as Omit<Connection, 'clientSecret'>[]
-  return rows
+export function getConnection(db: DatabaseSync, id: string, ownerSub: string): Connection | undefined {
+  return db.prepare(
+    `SELECT connections.id AS id, connections.customer_id AS customerId, connections.label AS label,
+            connections.kind AS kind, connections.tenant_id AS tenantId, connections.client_id AS clientId,
+            connections.client_secret AS clientSecret, connections.created_at AS createdAt
+     FROM connections
+     JOIN customers ON customers.id = connections.customer_id
+     WHERE connections.id = ? AND customers.owner_sub = ?`,
+  ).get(id, ownerSub) as Connection | undefined
+}
+
+export function listConnections(db: DatabaseSync, ownerSub: string, customerId: string) {
+  if (!customerOwned(db, ownerSub, customerId)) return []
+  return db.prepare(
+    `SELECT id, customer_id AS customerId, label, kind, tenant_id AS tenantId, client_id AS clientId, created_at AS createdAt
+     FROM connections WHERE customer_id = ? ORDER BY label`,
+  ).all(customerId) as Omit<Connection, 'clientSecret'>[]
 }
 
 export function insertConnection(
   db: DatabaseSync,
+  ownerSub: string,
   input: { customerId: string; label: string; tenantId: string; clientId: string; clientSecret: string },
-): Omit<Connection, 'clientSecret'> {
+): Omit<Connection, 'clientSecret'> | undefined {
+  if (!customerOwned(db, ownerSub, input.customerId)) return undefined
   const row = {
     id: crypto.randomUUID(),
     customerId: input.customerId,
@@ -184,17 +215,22 @@ export function failScan(db: DatabaseSync, scanId: string, error: string) {
   )
 }
 
-export function getScan(db: DatabaseSync, id: string) {
+export function getScan(db: DatabaseSync, id: string, ownerSub: string) {
   const row = db.prepare(
-    `SELECT id, connection_id AS connectionId, status, started_at AS startedAt, finished_at AS finishedAt,
-            summary_json AS summaryJson, error
-     FROM scans WHERE id = ?`,
-  ).get(id) as ScanRow | undefined
+    `SELECT scans.id AS id, scans.connection_id AS connectionId, scans.status AS status,
+            scans.started_at AS startedAt, scans.finished_at AS finishedAt,
+            scans.summary_json AS summaryJson, scans.error AS error
+     FROM scans
+     JOIN connections ON connections.id = scans.connection_id
+     JOIN customers ON customers.id = connections.customer_id
+     WHERE scans.id = ? AND customers.owner_sub = ?`,
+  ).get(id, ownerSub) as ScanRow | undefined
   if (!row) return undefined
   return { ...row, summary: JSON.parse(row.summaryJson || '{}') }
 }
 
-export function listScans(db: DatabaseSync, connectionId: string) {
+export function listScans(db: DatabaseSync, ownerSub: string, connectionId: string) {
+  if (!getConnection(db, connectionId, ownerSub)) return []
   const rows = db.prepare(
     `SELECT id, connection_id AS connectionId, status, started_at AS startedAt, finished_at AS finishedAt,
             summary_json AS summaryJson, error
@@ -203,7 +239,8 @@ export function listScans(db: DatabaseSync, connectionId: string) {
   return rows.map((row) => ({ ...row, summary: JSON.parse(row.summaryJson || '{}') }))
 }
 
-export function listFindings(db: DatabaseSync, scanId: string): Finding[] {
+export function listFindings(db: DatabaseSync, ownerSub: string, scanId: string): Finding[] {
+  if (!getScan(db, scanId, ownerSub)) return []
   const rows = db.prepare(
     `SELECT finding_id AS id, pack, workload, severity, status, title, detail, evidence_json AS evidenceJson
      FROM findings WHERE scan_id = ? ORDER BY status, title`,

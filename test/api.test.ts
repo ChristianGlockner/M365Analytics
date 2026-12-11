@@ -41,6 +41,12 @@ test('fixture scan is reachable from the API and the secret is not returned', as
   const page = await fetch(`${base}/`)
   const html = await page.text()
   assert.match(html, /M365 Analytics/)
+  const traversal = await fetch(`${base}/etc/passwd`)
+  assert.equal(traversal.status, 404)
+  const body = await traversal.text()
+  assert.equal(body.includes('root:'), false)
+  const encoded = await fetch(`${base}/%2e%2e/package.json`)
+  assert.equal(encoded.status, 404)
   const rejected = await api(`/api/customers/${customer.id}/connections`, {
     method: 'POST',
     body: JSON.stringify({ label: 'x', tenantId: 'nope', clientId: 'nope', clientSecret: 's' }),
