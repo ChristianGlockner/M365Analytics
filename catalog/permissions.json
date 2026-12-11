@@ -1,0 +1,173 @@
+{
+  "appDisplayName": "M365-Analytics",
+  "signInAudience": "AzureADMyOrg",
+  "graphAppId": "00000003-0000-0000-c000-000000000000",
+  "exchangeAppId": "00000002-0000-0ff1-ce00-000000000000",
+  "exchangeManageRoleId": "dc50a0fb-09a3-484d-be87-e023b12c6440",
+  "bootstrapScopes": [
+    "Application.ReadWrite.All",
+    "AppRoleAssignment.ReadWrite.All",
+    "Directory.ReadWrite.All",
+    "RoleManagement.ReadWrite.Directory"
+  ],
+  "directoryRoles": [
+    {
+      "name": "Global Reader",
+      "templateId": "f2ef992c-3afb-46b9-b7cf-a126ee74c451",
+      "purpose": "Lesen von Adminflächen, die neben der App-Rolle eine Verzeichnisrolle verlangen. Kein Schreibrecht."
+    }
+  ],
+  "workloads": [
+    {
+      "serviceKey": "entra",
+      "service": "Entra ID",
+      "workloadKey": "core",
+      "workload": "Grundlage",
+      "status": "Verfuegbar",
+      "api": "Microsoft Graph",
+      "purpose": "Tenant, Benutzer und Verzeichnisobjekte lesen.",
+      "permissions": ["Organization.Read.All", "Directory.Read.All", "User.Read.All"]
+    },
+    {
+      "serviceKey": "entra",
+      "service": "Entra ID",
+      "workloadKey": "ca",
+      "workload": "Conditional Access",
+      "status": "Verfuegbar",
+      "api": "Microsoft Graph",
+      "purpose": "Policies und ihre Referenzen lesen: Gruppen, Apps, Rollen, Agreements.",
+      "permissions": [
+        "Policy.Read.All",
+        "Application.Read.All",
+        "Agreement.Read.All",
+        "RoleManagement.Read.Directory",
+        "Group.Read.All"
+      ]
+    },
+    {
+      "serviceKey": "entra",
+      "service": "Entra ID",
+      "workloadKey": "groups",
+      "workload": "Gruppen",
+      "status": "Verfuegbar",
+      "api": "Microsoft Graph",
+      "purpose": "Gruppen auflösen, die in Baselines mit Anzeigenamen stehen.",
+      "permissions": ["Group.Read.All", "RoleManagement.Read.Directory"]
+    },
+    {
+      "serviceKey": "entra",
+      "service": "Entra ID",
+      "workloadKey": "appreg",
+      "workload": "App Registration",
+      "status": "Verfuegbar",
+      "api": "Microsoft Graph",
+      "purpose": "App-Registrierungen, Grants und zugewiesene App-Rollen lesen.",
+      "permissions": ["Application.Read.All", "DelegatedPermissionGrant.Read.All", "Directory.Read.All"]
+    },
+    {
+      "serviceKey": "entra",
+      "service": "Entra ID",
+      "workloadKey": "identity",
+      "workload": "Identity Protection",
+      "status": "Verfuegbar",
+      "api": "Microsoft Graph",
+      "purpose": "Riskante Benutzer und Anmeldungen lesen.",
+      "permissions": ["IdentityRiskyUser.Read.All", "IdentityRiskEvent.Read.All"]
+    },
+    {
+      "serviceKey": "entra",
+      "service": "Entra ID",
+      "workloadKey": "devices",
+      "workload": "Geräte",
+      "status": "Verfuegbar",
+      "api": "Microsoft Graph",
+      "purpose": "Registrierte Geräte lesen.",
+      "permissions": ["Device.Read.All"]
+    },
+    {
+      "serviceKey": "entra",
+      "service": "Entra ID",
+      "workloadKey": "reports",
+      "workload": "Reports und Audit",
+      "status": "Verfuegbar",
+      "api": "Microsoft Graph",
+      "purpose": "Nutzung, Audit und registrierte Authentifizierungsmethoden lesen.",
+      "permissions": ["Reports.Read.All", "AuditLog.Read.All", "UserAuthenticationMethod.Read.All"]
+    },
+    {
+      "serviceKey": "intune",
+      "service": "Intune",
+      "workloadKey": "intune",
+      "workload": "Intune",
+      "status": "Verfuegbar",
+      "api": "Microsoft Graph",
+      "purpose": "Geräte, Compliance, Konfiguration und Apps lesen.",
+      "permissions": [
+        "DeviceManagementManagedDevices.Read.All",
+        "DeviceManagementConfiguration.Read.All",
+        "DeviceManagementApps.Read.All",
+        "DeviceManagementServiceConfig.Read.All"
+      ]
+    },
+    {
+      "serviceKey": "sharepoint",
+      "service": "SharePoint",
+      "workloadKey": "sharepoint",
+      "workload": "SharePoint",
+      "status": "Verfuegbar",
+      "api": "Microsoft Graph",
+      "purpose": "Sites lesen. Tenant-Settings außerhalb von Graph folgen mit dem Collector.",
+      "permissions": ["Sites.Read.All"]
+    },
+    {
+      "serviceKey": "teams",
+      "service": "Teams",
+      "workloadKey": "teams",
+      "workload": "Teams",
+      "status": "Verfuegbar",
+      "api": "Microsoft Graph",
+      "purpose": "Teams und Team-Einstellungen lesen. Richtlinien ohne Graph-Äquivalent folgen später.",
+      "permissions": ["Team.ReadBasic.All", "TeamSettings.Read.All"]
+    },
+    {
+      "serviceKey": "defender",
+      "service": "Defender",
+      "workloadKey": "secureScore",
+      "workload": "Secure Score",
+      "status": "Verfuegbar",
+      "api": "Microsoft Graph",
+      "purpose": "Secure Score und Profile lesen.",
+      "permissions": ["SecurityEvents.Read.All"]
+    },
+    {
+      "serviceKey": "purview",
+      "service": "Purview",
+      "workloadKey": "labels",
+      "workload": "Sensitivity Labels",
+      "status": "Verfuegbar",
+      "api": "Microsoft Graph",
+      "purpose": "Sensitivity Labels lesen.",
+      "permissions": ["InformationProtectionPolicy.Read.All"]
+    },
+    {
+      "serviceKey": "exchange",
+      "service": "Exchange Online",
+      "workloadKey": "exchange",
+      "workload": "Exchange Online",
+      "status": "Verfuegbar",
+      "api": "Office 365 Exchange Online",
+      "purpose": "App-only-Zugang für Exchange. Zusammen mit Global Reader, ohne Postfachinhalte.",
+      "permissions": ["Exchange.ManageAsApp"]
+    },
+    {
+      "serviceKey": "powerplatform",
+      "service": "Power Platform",
+      "workloadKey": "powerplatform",
+      "workload": "Power Platform",
+      "status": "Geplant",
+      "api": "Power Platform",
+      "purpose": "Eigene Admin-API, noch nicht im Bootstrap.",
+      "permissions": []
+    }
+  ]
+}
