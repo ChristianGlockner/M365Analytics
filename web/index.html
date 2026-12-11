@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>M365 Analytics</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header>
+      <div>
+        <p class="eyebrow">Tenant-Auswertung</p>
+        <h1>M365 Analytics</h1>
+      </div>
+      <p class="lede">Read-only über die App-Registrierung. Conditional Access wird gegen die Baseline-JSON geprüft.</p>
+    </header>
+    <main>
+      <section class="layout">
+        <aside>
+          <h2>Mandanten</h2>
+          <form id="customer-form">
+            <label>Neuer Mandant<input name="name" required placeholder="Contoso" /></label>
+            <button type="submit">Anlegen</button>
+          </form>
+          <ul id="customers"></ul>
+          <h2>Verbindung</h2>
+          <form id="connection-form">
+            <label>Bezeichnung<input name="label" required placeholder="Produktion" /></label>
+            <label>Tenant-Id<input name="tenantId" required spellcheck="false" /></label>
+            <label>Client-Id<input name="clientId" required spellcheck="false" /></label>
+            <label>Client-Secret<input name="clientSecret" type="password" required /></label>
+            <button type="submit">App-Registrierung speichern</button>
+          </form>
+          <p class="hint">Das Secret bleibt in der lokalen Datenbank und wird nicht wieder angezeigt. Anlegen und Rollen zuweisen: <code>scripts/New-AnalyticsApp.ps1</code>.</p>
+        </aside>
+        <section>
+          <div class="toolbar">
+            <label>Verbindung
+              <select id="connection"></select>
+            </label>
+            <button id="scan" type="button">Lauf starten</button>
+            <button id="compare" type="button" disabled>Mit vorherigem Lauf vergleichen</button>
+          </div>
+          <div id="summary" class="summary"></div>
+          <div class="tabs">
+            <button type="button" data-tab="findings" class="active">Befunde</button>
+            <button type="button" data-tab="coverage">Abdeckung</button>
+            <button type="button" data-tab="baseline">Baseline</button>
+            <button type="button" data-tab="access">App-Registrierung</button>
+          </div>
+          <div id="panel"></div>
+        </section>
+      </section>
+    </main>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>
