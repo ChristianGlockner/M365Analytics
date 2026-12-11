@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { diffAccess, isWritePermission, requiredRoles } from '../src/access.ts'
 import { evaluateBaselines, loadBaselines, materializePolicies } from '../src/baseline.ts'
+import { evaluateCis } from '../src/cis.ts'
 import { fixtureSnapshot } from '../src/collect.ts'
 import { evaluateSnapshot } from '../src/evaluate.ts'
 import { readJson } from '../src/json.ts'
@@ -21,6 +22,17 @@ test('shipped baselines round-trip when placeholder groups exist', () => {
   const findings = evaluateBaselines(baselines, materializePolicies(baselines, groups), groups)
   const bad = findings.filter((finding) => finding.status !== 'pass')
   assert.deepEqual(bad, [])
+})
+
+test('CIS checks the tenant policies, not the personal baseline text', () => {
+  const snapshot = fixtureSnapshot(baselines, catalog)
+  const byId = new Map(evaluateCis(snapshot.policies).map((finding) => [finding.id, finding.status]))
+  assert.equal(byId.get('cis:5.2.2.2'), 'fail')
+  assert.equal(byId.get('cis:5.2.2.3'), 'fail')
+  assert.equal(byId.get('cis:5.2.2.1'), 'pass')
+  assert.equal(byId.get('cis:5.2.2.5'), 'pass')
+  assert.equal(byId.get('cis.area:2'), 'info')
+  assert.equal(byId.get('cis.area:5'), undefined)
 })
 
 test('fixture tenant shows the CA gaps the baseline is meant to catch', () => {

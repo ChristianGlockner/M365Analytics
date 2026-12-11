@@ -1,8 +1,8 @@
 # M365 Analytics
 
-Auswertung eines Microsoft-365-Tenants, aufgebaut wie das M365 Tool im Repo `Tenant-Migration-Tool`.
+Prüfung eines Microsoft-365-Tenants gegen Vorgaben. Ein Lauf hält die gelesenen Daten gegen CIS Microsoft 365 Foundations und gegen die persönliche Conditional-Access-Baseline.
 
-Die Oberfläche ist nach Service und Workload gegliedert. Die Fachlogik vergleicht den Tenant mit einer Vorgabe. Der erste Workload ist Conditional Access und liest dasselbe JSON wie `Conditional-Access-Baseline` und der lokale Ordner `CA_Policies`.
+Die Oberfläche folgt dem Aufbau des M365 Tools: helle Seitenleiste, Kopfzeile, Verbindungsleiste. CIS-Abschnitte ohne Collector erscheinen als nicht abgefragt und zählen nicht als bestanden. Die persönliche Baseline ist dieselbe JSON wie `Conditional-Access-Baseline` und der lokale Ordner `CA_Policies`.
 
 Der Tenant-Zugriff läuft über eine App-Registrierung pro Tenant. `scripts/New-AnalyticsApp.ps1` legt sie an und weist die Leserechte zu, nach dem Muster von `New-MigrationApp`. Schreibrechte sind nicht im Katalog.
 

@@ -1,5 +1,6 @@
 import { accessFindings, diffAccess } from './access.ts'
 import { evaluateBaselines } from './baseline.ts'
+import { evaluateCis } from './cis.ts'
 import { coverageReport } from './coverage.ts'
 import type { BaselineFile, Finding, PermissionCatalog, TenantSnapshot, WorkloadResource } from './types.ts'
 
@@ -11,6 +12,7 @@ export function evaluateSnapshot(
 ): { findings: Finding[]; coverage: ReturnType<typeof coverageReport> } {
   const findings = [
     ...accessFindings(diffAccess(catalog, snapshot.assignedRoles, snapshot.directoryRoleTemplateIds)),
+    ...evaluateCis(snapshot.policies),
     ...evaluateBaselines(baselines, snapshot.policies, snapshot.groups),
   ]
   return { findings, coverage: coverageReport(resources, snapshot.attempts) }
