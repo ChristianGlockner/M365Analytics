@@ -7,49 +7,48 @@
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <header>
-      <div>
-        <p class="eyebrow">Tenant-Auswertung</p>
-        <h1>M365 Analytics</h1>
-      </div>
-      <p class="lede">Read-only über die App-Registrierung. Conditional Access wird gegen die Baseline-JSON geprüft.</p>
-    </header>
+    <aside>
+      <p class="product">M365 Analytics</p>
+      <nav>
+        <button type="button" data-page="start" class="active">Startseite</button>
+        <p class="group">Auswertung</p>
+        <button type="button" data-page="ca">Entra ID · Conditional Access</button>
+        <button type="button" class="soon" disabled>Entra ID · Gruppen</button>
+        <button type="button" class="soon" disabled>Entra ID · App Registration</button>
+        <button type="button" class="soon" disabled>Exchange Online</button>
+        <button type="button" class="soon" disabled>Teams</button>
+        <button type="button" class="soon" disabled>SharePoint</button>
+        <button type="button" class="soon" disabled>Intune</button>
+        <button type="button" class="soon" disabled>Purview</button>
+        <button type="button" class="soon" disabled>Power Platform</button>
+        <p class="group">Einstellungen</p>
+        <button type="button" data-page="appreg">App-Registrierung</button>
+      </nav>
+    </aside>
     <main>
-      <section class="layout">
-        <aside>
-          <h2>Mandanten</h2>
-          <form id="customer-form">
-            <label>Neuer Mandant<input name="name" required placeholder="Contoso" /></label>
-            <button type="submit">Anlegen</button>
-          </form>
-          <ul id="customers"></ul>
-          <h2>Verbindung</h2>
-          <form id="connection-form">
-            <label>Bezeichnung<input name="label" required placeholder="Produktion" /></label>
-            <label>Tenant-Id<input name="tenantId" required spellcheck="false" /></label>
-            <label>Client-Id<input name="clientId" required spellcheck="false" /></label>
-            <label>Client-Secret<input name="clientSecret" type="password" required /></label>
-            <button type="submit">App-Registrierung speichern</button>
-          </form>
-          <p class="hint">Das Secret bleibt in der lokalen Datenbank und wird nicht wieder angezeigt. Anlegen und Rollen zuweisen: <code>scripts/New-AnalyticsApp.ps1</code>.</p>
-        </aside>
-        <section>
-          <div class="toolbar">
-            <label>Verbindung
-              <select id="connection"></select>
-            </label>
-            <button id="scan" type="button">Lauf starten</button>
-            <button id="compare" type="button" disabled>Mit vorherigem Lauf vergleichen</button>
-          </div>
-          <div id="summary" class="summary"></div>
-          <div class="tabs">
-            <button type="button" data-tab="findings" class="active">Befunde</button>
-            <button type="button" data-tab="coverage">Abdeckung</button>
-            <button type="button" data-tab="baseline">Baseline</button>
-            <button type="button" data-tab="access">App-Registrierung</button>
-          </div>
-          <div id="panel"></div>
-        </section>
+      <section id="start" class="page">
+        <h1>Auswertung je Service</h1>
+        <p>Dieselbe Gliederung wie im M365 Tool: links der Service, darunter der Workload. Die Fachlogik bleibt der Vergleich gegen eine Vorgabe. Conditional Access liest die JSON-Baseline aus <code>CA_Policies</code> bzw. <code>Conditional-Access-Baseline</code>.</p>
+        <p>Der Zugriff auf den Tenant läuft über eine App-Registrierung. Die Rollen stehen unter Einstellungen und werden mit <code>scripts/New-AnalyticsApp.ps1</code> zugewiesen, analog zu <code>New-MigrationApp</code>. Es werden nur Leserechte vergeben.</p>
+      </section>
+      <section id="ca" class="page" hidden>
+        <h1>Entra ID · Conditional Access</h1>
+        <div class="toolbar">
+          <label>Verbindung <select id="connection"></select></label>
+          <button id="scan" type="button">Auswerten</button>
+        </div>
+        <div id="summary"></div>
+        <div class="filters">
+          <button type="button" data-filter="fail">Abweichungen</button>
+          <button type="button" data-filter="error">Platzhalter</button>
+          <button type="button" data-filter="all">Alle</button>
+        </div>
+        <div id="findings"></div>
+      </section>
+      <section id="appreg" class="page" hidden>
+        <h1>App-Registrierung</h1>
+        <p>Eine App pro Tenant, Anzeigename <strong id="app-name">M365-Analytics</strong>, <code>AzureADMyOrg</code>. Verfügbar heißt: das Skript weist die Application Permission zu. Geplant heißt: der Workload ist in der Oberfläche sichtbar, bekommt aber noch keine Rolle.</p>
+        <div id="catalog"></div>
       </section>
     </main>
     <script src="/app.js" type="module"></script>

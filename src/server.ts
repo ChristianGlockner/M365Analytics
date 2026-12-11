@@ -2,7 +2,6 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { readFileSync } from 'node:fs'
 import { extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { getIdentity } from '../cursor/identity.js'
 import { compareFindingSets } from './evaluate.ts'
 import { loadCatalogs, runScan } from './scan.ts'
 import { dataDir, repoRoot } from './paths.ts'
@@ -20,16 +19,9 @@ import {
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-const stores = new Map<string, ReturnType<typeof openStore>>()
-
-function storeFor(stage: string) {
-  const key = stage === 'preview' ? 'preview' : 'production'
-  const existing = stores.get(key)
-  if (existing) return existing
-  const db = openStore(join(dataDir, key === 'preview' ? 'analytics-preview.db' : 'analytics.db'))
-  stores.set(key, db)
-  return db
-}
+const localOwner = 'local'
+const db = openStore(join(dataDir, 'analytics.db'))
+seedFixture(db, localOwner)
 
 const webRoot = resolve(repoRoot, 'web')
 const staticFiles = new Set(['/index.html', '/app.js', '/styles.css'])
@@ -86,15 +78,12 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   const path = url.pathname
   try {
     if (path.startsWith('/api')) {
-      const identity = await getIdentity(req)
-      if (!identity.verified) {
-        send(res, 401, { error: 'Anmeldung fehlt' })
+      const host = String(req.headers.host || '')
+      if (host && !/^127\.0\.0\.1(:\d+)?$/.test(host) && !/^localhost(:\d+)?$/.test(host)) {
+        send(res, 403, { error: 'Nur lokal' })
         return
       }
-      const owner = identity.sub
-      const db = storeFor(identity.stage)
-      seedFixture(db, owner)
-      await handleApi(req, res, db, owner, path)
+      await handleApi(req, res, db, localOwner, path)
       return
     }
     if (req.method === 'GET') {
