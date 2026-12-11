@@ -131,6 +131,10 @@ async function handleApi(
       send(res, 200, loadCatalogs().workloads)
       return
     }
+    if (req.method === 'GET' && path === '/api/catalog/portals') {
+      send(res, 200, loadCatalogs().portals)
+      return
+    }
     if (req.method === 'GET' && path === '/api/baselines/conditional-access') {
       const catalogs = loadCatalogs()
       send(res, 200, {

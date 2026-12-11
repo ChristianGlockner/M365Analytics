@@ -56,6 +56,24 @@ export async function graphGetAll<T>(
   return items
 }
 
+export async function graphCount(token: string, path: string, fetchImpl: FetchLike = fetch): Promise<number> {
+  const response = await fetchImpl(`https://graph.microsoft.com/v1.0/${path.replace(/^\//, '')}`, {
+    headers: { authorization: `Bearer ${token}`, ConsistencyLevel: 'eventual' },
+  })
+  const text = await response.text()
+  if (response.status === 403) {
+    const error = new Error('Zugriff verweigert') as Error & { status?: number }
+    error.status = 403
+    throw error
+  }
+  if (!response.ok) throw new Error(`Graph-Aufruf fehlgeschlagen (${response.status})`)
+  const numeric = Number(text)
+  if (Number.isFinite(numeric) && text.trim() !== '') return numeric
+  const payload = JSON.parse(text) as { '@odata.count'?: number }
+  if (typeof payload['@odata.count'] === 'number') return payload['@odata.count']
+  throw new Error('Keine Anzahl')
+}
+
 export async function graphGet<T>(token: string, path: string, fetchImpl: FetchLike = fetch): Promise<T> {
   const response = await fetchImpl(`https://graph.microsoft.com/v1.0/${path.replace(/^\//, '')}`, {
     headers: { authorization: `Bearer ${token}` },

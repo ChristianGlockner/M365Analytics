@@ -7,71 +7,106 @@
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <aside class="side">
-      <div class="brand">
-        <div>
-          <div id="brandTitle">M365 Analytics</div>
-          <div id="brandSub">Standards prüfen</div>
+    <svg width="0" height="0" hidden>
+      <symbol id="ic-home" viewBox="0 0 24 24"><path fill="currentColor" d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5Z"/></symbol>
+      <symbol id="ic-chevron" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M9 6l6 6-6 6"/></symbol>
+      <symbol id="ic-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path fill="none" stroke="currentColor" stroke-width="1.6" d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18"/></symbol>
+    </svg>
+    <div class="shell">
+      <aside class="side">
+        <div class="brand">
+          <strong id="brandTitle">M365 Analytics</strong>
+          <span id="brandSub">Admin-Portal</span>
         </div>
-      </div>
-      <nav class="nav">
-        <button type="button" class="navitem active" data-page="start"><span>Startseite</span></button>
-        <div class="navlabel">Vorgaben</div>
-        <button type="button" class="navitem" data-page="cis"><span>CIS Microsoft 365</span></button>
-        <button type="button" class="navitem" data-page="personal"><span>Persönliche CA-Baseline</span></button>
-        <div class="navlabel">Einstellungen</div>
-        <button type="button" class="navitem" data-page="appreg"><span>App-Registrierung</span></button>
-      </nav>
-      <div class="sidefoot">
-        <div class="conn" id="conn"><span class="dot"></span><span>Lokal, nur Lesen</span></div>
-      </div>
-    </aside>
-    <div class="maincol">
-      <div class="accent"></div>
-      <header class="head">
-        <div class="headtext">
-          <h1 id="title">Prüfung gegen Vorgaben</h1>
-          <p id="lead">Ein Lauf liest den Tenant und hält ihn gegen CIS und die persönliche Baseline.</p>
+        <nav class="nav" id="nav">
+          <div class="navgroup">
+            <button class="navitem solo active" type="button" data-page="home" title="Startseite">
+              <svg class="ic"><use href="#ic-home"></use></svg><span>Startseite</span>
+            </button>
+          </div>
+          <div class="navgroup open" data-group="portals">
+            <button class="navhead" type="button" title="Portale">
+              <span>Portale</span>
+              <svg class="ic chev"><use href="#ic-chevron"></use></svg>
+            </button>
+            <div class="navsub" id="portalNav"></div>
+          </div>
+          <div class="navlabel">Prüfung</div>
+          <div class="navgroup">
+            <button class="navitem solo" type="button" data-page="cis"><span>CIS Microsoft 365</span></button>
+          </div>
+          <div class="navgroup">
+            <button class="navitem solo" type="button" data-page="personal"><span>Persönliche CA-Baseline</span></button>
+          </div>
+        </nav>
+        <div class="sidefoot">
+          <div class="conn"><span class="dot"></span><span>Lokal, nur Lesen</span></div>
         </div>
-      </header>
-      <div class="modbar">
-        <label>Verbindung <select id="connection"></select></label>
-        <button id="scan" type="button" class="pullhead">Prüfen</button>
-        <span id="runstate" class="hint"></span>
+      </aside>
+      <div class="main">
+        <header class="head">
+          <div class="headtext">
+            <h1 id="pageTitle">Admin-Portal</h1>
+            <p id="pageHint">Alle Microsoft-365-Portale in einer Oberfläche.</p>
+          </div>
+          <div class="headtools">
+            <div class="pulldown settingspull">
+              <button class="bellbtn" type="button" title="Zentrale Einstellungen" aria-label="Zentrale Einstellungen">
+                <svg class="ic"><use href="#ic-settings"></use></svg>
+              </button>
+              <div class="pullmenu">
+                <button class="navitem" type="button" data-page="settings">App Registration</button>
+              </div>
+            </div>
+          </div>
+        </header>
+        <div class="accent"></div>
+        <nav class="modbar" id="runbar">
+          <label>Verbindung <select id="connection"></select></label>
+          <button id="scan" class="btn primary" type="button">Prüfen</button>
+          <span id="runstate" class="hint"></span>
+        </nav>
+        <nav class="modbar" id="modbar" hidden></nav>
+        <main class="wrap">
+          <section class="page active" id="page-home">
+            <div class="hero">
+              <div class="heroglow"></div>
+              <div class="herotext">
+                <span class="eyebrow">Microsoft 365</span>
+                <h2>Ein Admin-Portal über die Portale von Microsoft 365.</h2>
+                <p>Microsoft 365 Admin Center, Entra, Exchange, SharePoint, Teams, Intune, Purview, Defender, Power Platform und die Microsoft 365 Apps. Azure ist die nächste Fläche. Prüfen liest die Konfiguration des Tenants. Eine Fläche ohne Collector bleibt sichtbar und gilt nicht als bestanden.</p>
+              </div>
+              <div class="herostats" id="homeStats"></div>
+            </div>
+            <p class="sect">Portale</p>
+            <div class="features" id="portalCards"></div>
+          </section>
+          <section class="page" id="page-portal">
+            <p class="hint" id="portalNote"></p>
+            <div id="portalBody"></div>
+          </section>
+          <section class="page" id="page-cis">
+            <div id="cis-summary" class="panel"></div>
+            <div id="cis-body"></div>
+          </section>
+          <section class="page" id="page-personal">
+            <div id="personal-summary" class="panel"></div>
+            <div class="filters">
+              <button type="button" class="btn tiny" data-filter="fail">Abweichungen</button>
+              <button type="button" class="btn tiny" data-filter="error">Platzhalter</button>
+              <button type="button" class="btn tiny" data-filter="all">Alle</button>
+            </div>
+            <div id="personal-body"></div>
+          </section>
+          <section class="page" id="page-settings">
+            <div class="panel">
+              <h2>App Registration <span class="pill" id="app-name">M365-Analytics</span></h2>
+              <p class="hint">Eine App pro Tenant, Zielgruppe AzureADMyOrg. <code>scripts/New-AnalyticsApp.ps1</code> weist die Leserechte zu. Geplante Workloads stehen im Katalog und bekommen keine Rolle.</p>
+              <div id="catalog"></div>
+            </div>
+          </section>
+        </main>
       </div>
-      <main>
-        <section id="start" class="page">
-          <div class="grid">
-            <article class="card">
-              <h2>CIS Microsoft 365 Foundations</h2>
-              <p>Der Lauf prüft den Tenant gegen die Kontrollen, die aus den gelesenen Daten entscheidbar sind. Abschnitte ohne Collector stehen als nicht abgefragt, nie als bestanden.</p>
-              <button type="button" data-page="cis">CIS öffnen</button>
-            </article>
-            <article class="card">
-              <h2>Persönliche CA-Baseline</h2>
-              <p>Dieselbe JSON wie im Ordner CA_Policies und im Repo Conditional-Access-Baseline. Abweichung von Anzeigename, Zustand, Bedingungen und Controls wird einzeln ausgewiesen.</p>
-              <button type="button" data-page="personal">Baseline öffnen</button>
-            </article>
-          </div>
-        </section>
-        <section id="cis" class="page" hidden>
-          <div id="cis-summary" class="summary"></div>
-          <div id="cis-body"></div>
-        </section>
-        <section id="personal" class="page" hidden>
-          <div id="personal-summary" class="summary"></div>
-          <div class="filters">
-            <button type="button" data-filter="fail">Abweichungen</button>
-            <button type="button" data-filter="error">Platzhalter</button>
-            <button type="button" data-filter="all">Alle</button>
-          </div>
-          <div id="personal-body"></div>
-        </section>
-        <section id="appreg" class="page" hidden>
-          <p>Eine App pro Tenant, Anzeigename <strong id="app-name">M365-Analytics</strong>, Zielgruppe AzureADMyOrg. Das Skript <code>scripts/New-AnalyticsApp.ps1</code> weist nur Leserechte zu. Geplante Workloads stehen in der Liste und bekommen keine Rolle.</p>
-          <div id="catalog"></div>
-        </section>
-      </main>
     </div>
     <script src="/app.js" type="module"></script>
   </body>

@@ -1,0 +1,240 @@
+[
+  {
+    "id": "m365",
+    "name": "Microsoft 365 Admin Center",
+    "host": "admin.microsoft.com",
+    "areas": [
+      {
+        "name": "Benutzer und Rollen",
+        "blades": [
+          { "id": "m365.users", "name": "Aktive Benutzer", "resourceId": "entra.users" },
+          { "id": "m365.guests", "name": "Gastbenutzer", "resourceId": "entra.guests" },
+          { "id": "m365.groups", "name": "Teams und Gruppen", "resourceId": "entra.groups" },
+          { "id": "m365.roles", "name": "Rollen", "resourceId": "entra.activatedRoles" },
+          { "id": "m365.contacts", "name": "Kontakte", "resourceId": "m365.contacts" }
+        ]
+      },
+      {
+        "name": "Abrechnung und Einrichtung",
+        "blades": [
+          { "id": "m365.licenses", "name": "Lizenzen", "resourceId": "admin.licenses" },
+          { "id": "m365.domains", "name": "Domänen", "resourceId": "admin.domains" },
+          { "id": "m365.org", "name": "Organisationseinstellungen", "resourceId": "entra.organization" },
+          { "id": "m365.reports", "name": "Berichte", "resourceId": "m365.reports" },
+          { "id": "m365.health", "name": "Dienststatus", "resourceId": "m365.health" }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "entra",
+    "name": "Microsoft Entra Admin Center",
+    "host": "entra.microsoft.com",
+    "areas": [
+      {
+        "name": "Identität",
+        "blades": [
+          { "id": "entra.users", "name": "Benutzer", "resourceId": "entra.users" },
+          { "id": "entra.groups", "name": "Gruppen", "resourceId": "entra.groups" },
+          { "id": "entra.devices", "name": "Geräte", "resourceId": "entra.devices" },
+          { "id": "entra.appreg", "name": "App-Registrierungen", "resourceId": "entra.applications" },
+          { "id": "entra.enterprise", "name": "Unternehmensanwendungen", "resourceId": "entra.servicePrincipals" },
+          { "id": "entra.external", "name": "Externe Identitäten", "resourceId": "entra.external" }
+        ]
+      },
+      {
+        "name": "Schutz",
+        "blades": [
+          { "id": "entra.ca", "name": "Conditional Access", "resourceId": "entra.conditionalAccess.policies" },
+          { "id": "entra.locations", "name": "Named Locations", "resourceId": "entra.namedLocations" },
+          { "id": "entra.methods", "name": "Authentifizierungsmethoden", "resourceId": "entra.authenticationMethods" },
+          { "id": "entra.authz", "name": "Benutzereinstellungen", "resourceId": "entra.authorizationPolicy" },
+          { "id": "entra.risk", "name": "Identity Protection", "resourceId": "entra.riskyUsers" }
+        ]
+      },
+      {
+        "name": "Governance",
+        "blades": [
+          { "id": "entra.roles", "name": "Rollen und Administratoren", "resourceId": "entra.activatedRoles" },
+          { "id": "entra.pim", "name": "Privileged Identity Management", "resourceId": "entra.pim" },
+          { "id": "entra.reviews", "name": "Access Reviews", "resourceId": "entra.reviews" },
+          { "id": "entra.logs", "name": "Anmelde- und Auditprotokolle", "resourceId": "entra.logs" }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "exchange",
+    "name": "Exchange Admin Center",
+    "host": "admin.exchange.microsoft.com",
+    "areas": [
+      {
+        "name": "Empfänger und Fluss",
+        "blades": [
+          { "id": "exo.mailboxes", "name": "Postfächer", "resourceId": "exchange.mailboxes" },
+          { "id": "exo.groups", "name": "Gruppen", "resourceId": "exchange.groups" },
+          { "id": "exo.resources", "name": "Ressourcen", "resourceId": "exchange.resources" },
+          { "id": "exo.rules", "name": "Transportregeln", "resourceId": "exchange.transport" },
+          { "id": "exo.connectors", "name": "Connectors", "resourceId": "exchange.connectors" },
+          { "id": "exo.domains", "name": "Akzeptierte Domänen", "resourceId": "admin.domains" }
+        ]
+      },
+      {
+        "name": "Organisation",
+        "blades": [
+          { "id": "exo.org", "name": "Organisationskonfiguration", "resourceId": "exchange.orgConfig" },
+          { "id": "exo.sharing", "name": "Freigabe", "resourceId": "exchange.sharing" },
+          { "id": "exo.roles", "name": "Rollen", "resourceId": "exchange.roles" },
+          { "id": "exo.migration", "name": "Migration", "resourceId": "exchange.migration" }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "sharepoint",
+    "name": "SharePoint Admin Center",
+    "host": "admin.microsoft.com/sharepoint",
+    "areas": [
+      {
+        "name": "Sites und Richtlinien",
+        "blades": [
+          { "id": "spo.sites", "name": "Aktive Sites", "resourceId": "sharepoint.sites" },
+          { "id": "spo.deleted", "name": "Gelöschte Sites", "resourceId": "sharepoint.deleted" },
+          { "id": "spo.sharing", "name": "Freigabe", "resourceId": "sharepoint.sharing" },
+          { "id": "spo.access", "name": "Zugriffsteuerung", "resourceId": "sharepoint.access" },
+          { "id": "spo.settings", "name": "Einstellungen", "resourceId": "sharepoint.tenant" },
+          { "id": "spo.termstore", "name": "Terminologiespeicher", "resourceId": "sharepoint.termstore" }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "teams",
+    "name": "Teams Admin Center",
+    "host": "admin.teams.microsoft.com",
+    "areas": [
+      {
+        "name": "Teams, Besprechungen, Anrufe",
+        "blades": [
+          { "id": "teams.teams", "name": "Teams", "resourceId": "teams.teams" },
+          { "id": "teams.users", "name": "Benutzer", "resourceId": "entra.users" },
+          { "id": "teams.devices", "name": "Teams-Geräte", "resourceId": "teams.devices" },
+          { "id": "teams.apps", "name": "Teams-Apps", "resourceId": "teams.apps" },
+          { "id": "teams.meetings", "name": "Besprechungen", "resourceId": "teams.meetings" },
+          { "id": "teams.messaging", "name": "Nachrichten", "resourceId": "teams.messaging" },
+          { "id": "teams.voice", "name": "Anrufe", "resourceId": "teams.voice" }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "intune",
+    "name": "Microsoft Intune Admin Center",
+    "host": "intune.microsoft.com",
+    "areas": [
+      {
+        "name": "Geräte, Apps, Sicherheit",
+        "blades": [
+          { "id": "intune.devices", "name": "Verwaltete Geräte", "resourceId": "intune.devices" },
+          { "id": "intune.compliance", "name": "Compliance", "resourceId": "intune.compliance" },
+          { "id": "intune.configuration", "name": "Konfigurationsprofile", "resourceId": "intune.configuration" },
+          { "id": "intune.apps", "name": "Apps", "resourceId": "intune.apps" },
+          { "id": "intune.endpoint", "name": "Endpunktsicherheit", "resourceId": "intune.endpoint" },
+          { "id": "intune.tenant", "name": "Mandantenverwaltung", "resourceId": "intune.tenant" },
+          { "id": "intune.reports", "name": "Berichte", "resourceId": "intune.reports" }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "purview",
+    "name": "Microsoft Purview",
+    "host": "purview.microsoft.com",
+    "areas": [
+      {
+        "name": "Daten und Risiko",
+        "blades": [
+          { "id": "purview.labels", "name": "Information Protection", "resourceId": "purview.labels" },
+          { "id": "purview.dlp", "name": "Data Loss Prevention", "resourceId": "purview.dlp" },
+          { "id": "purview.lifecycle", "name": "Data Lifecycle Management", "resourceId": "purview.lifecycle" },
+          { "id": "purview.records", "name": "Records Management", "resourceId": "purview.records" },
+          { "id": "purview.ediscovery", "name": "eDiscovery", "resourceId": "purview.ediscovery" },
+          { "id": "purview.audit", "name": "Audit", "resourceId": "purview.audit" },
+          { "id": "purview.compliance", "name": "Communication Compliance", "resourceId": "purview.compliance" },
+          { "id": "purview.insider", "name": "Insider Risk Management", "resourceId": "purview.insider" }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "defender",
+    "name": "Microsoft Defender",
+    "host": "security.microsoft.com",
+    "areas": [
+      {
+        "name": "Vorfälle und Richtlinien",
+        "blades": [
+          { "id": "defender.score", "name": "Secure Score", "resourceId": "defender.secureScore" },
+          { "id": "defender.incidents", "name": "Vorfälle", "resourceId": "defender.incidents" },
+          { "id": "defender.email", "name": "E-Mail und Zusammenarbeit", "resourceId": "defender.email" },
+          { "id": "defender.assets", "name": "Ressourcen", "resourceId": "defender.assets" },
+          { "id": "defender.cloudapps", "name": "Cloud Apps", "resourceId": "defender.cloudapps" },
+          { "id": "defender.settings", "name": "Einstellungen", "resourceId": "defender.settings" }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "powerplatform",
+    "name": "Power Platform Admin Center",
+    "host": "admin.powerplatform.microsoft.com",
+    "areas": [
+      {
+        "name": "Umgebungen und Kapazität",
+        "blades": [
+          { "id": "pp.environments", "name": "Umgebungen", "resourceId": "powerplatform.environments" },
+          { "id": "pp.dlp", "name": "Datenrichtlinien", "resourceId": "powerplatform.dlp" },
+          { "id": "pp.apps", "name": "Power Apps", "resourceId": "powerplatform.apps" },
+          { "id": "pp.flows", "name": "Power Automate", "resourceId": "powerplatform.flows" },
+          { "id": "pp.pages", "name": "Power Pages", "resourceId": "powerplatform.pages" },
+          { "id": "pp.copilot", "name": "Copilot Studio", "resourceId": "powerplatform.copilot" },
+          { "id": "pp.capacity", "name": "Kapazität", "resourceId": "powerplatform.capacity" },
+          { "id": "pp.settings", "name": "Einstellungen", "resourceId": "powerplatform.settings" }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "m365apps",
+    "name": "Microsoft 365 Apps",
+    "host": "config.office.com",
+    "areas": [
+      {
+        "name": "Bereitstellung",
+        "blades": [
+          { "id": "apps.servicing", "name": "Servicing", "resourceId": "m365apps.servicing" },
+          { "id": "apps.customization", "name": "Anpassung", "resourceId": "m365apps.customization" },
+          { "id": "apps.inventory", "name": "Inventar", "resourceId": "m365apps.inventory" },
+          { "id": "apps.health", "name": "Integrität", "resourceId": "m365apps.health" }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "azure",
+    "name": "Azure Portal",
+    "host": "portal.azure.com",
+    "note": "Nächste Fläche nach den Microsoft-365-Portalen.",
+    "areas": [
+      {
+        "name": "Mandant und Kosten",
+        "blades": [
+          { "id": "azure.subscriptions", "name": "Abonnements", "resourceId": "azure.subscriptions" },
+          { "id": "azure.resources", "name": "Ressourcengruppen", "resourceId": "azure.resources" },
+          { "id": "azure.monitor", "name": "Monitor", "resourceId": "azure.monitor" },
+          { "id": "azure.cost", "name": "Kostenverwaltung", "resourceId": "azure.cost" }
+        ]
+      }
+    ]
+  }
+]

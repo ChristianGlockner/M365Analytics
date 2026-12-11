@@ -47,6 +47,25 @@ export type WorkloadResource = {
   implemented: boolean
 }
 
+export type PortalBlade = {
+  id: string
+  name: string
+  resourceId: string
+}
+
+export type AdminPortal = {
+  id: string
+  name: string
+  host: string
+  note?: string
+  areas: { name: string; blades: PortalBlade[] }[]
+}
+
+export type InventoryNote = {
+  count?: number
+  detail?: string
+}
+
 export type AssignedRole = {
   api: string
   value: string
@@ -94,6 +113,7 @@ export type TenantSnapshot = {
   assignedRoles: AssignedRole[]
   directoryRoleTemplateIds: string[]
   attempts: Record<string, { status: CoverageStatus; detail?: string }>
+  inventory: Record<string, InventoryNote>
 }
 
 export type BaselineRule = {

@@ -1,6 +1,6 @@
 import { requiredRoles } from './access.ts'
 import { materializePolicies } from './baseline.ts'
-import { acquireToken, graphGetAll, mapAppRoles, readGroups, readPolicies } from './graph.ts'
+import { acquireToken, graphCount, graphGet, graphGetAll, mapAppRoles, readGroups, readPolicies } from './graph.ts'
 import type {
   AppRoleAssignment,
   BaselineFile,
@@ -8,6 +8,7 @@ import type {
   PermissionCatalog,
   ServiceRoleCatalog,
   TenantSnapshot,
+  InventoryNote,
 } from './types.ts'
 
 type FetchLike = typeof fetch
@@ -44,6 +45,47 @@ export function fixtureSnapshot(files: BaselineFile[], catalog: PermissionCatalo
       'entra.groups': { status: read },
       'entra.appRoleAssignments': { status: read },
       'entra.directoryRoles': { status: read },
+      'entra.users': { status: read },
+      'entra.activatedRoles': { status: read },
+      'admin.licenses': { status: read },
+      'admin.domains': { status: read },
+      'entra.devices': { status: read },
+      'entra.applications': { status: read },
+      'entra.servicePrincipals': { status: read },
+      'entra.namedLocations': { status: read },
+      'entra.authenticationMethods': { status: read },
+      'entra.authorizationPolicy': { status: read },
+      'entra.riskyUsers': { status: read },
+      'sharepoint.sites': { status: read },
+      'teams.teams': { status: read },
+      'intune.devices': { status: read },
+      'intune.compliance': { status: read },
+      'intune.configuration': { status: read },
+      'purview.labels': { status: read },
+      'defender.secureScore': { status: read },
+    },
+    inventory: {
+      'entra.organization': { detail: 'Beispieltenant' },
+      'entra.conditionalAccess.policies': { count: policies.length },
+      'entra.groups': { count: groups.length },
+      'entra.users': { count: 1280 },
+      'entra.activatedRoles': { count: 18 },
+      'admin.licenses': { count: 6 },
+      'admin.domains': { count: 2, detail: 'beispiel.onmicrosoft.com, beispiel.de' },
+      'entra.devices': { count: 310 },
+      'entra.applications': { count: 46 },
+      'entra.servicePrincipals': { count: 120 },
+      'entra.namedLocations': { count: 3 },
+      'entra.authenticationMethods': { detail: 'Microsoft Authenticator und FIDO2 gelesen' },
+      'entra.authorizationPolicy': { detail: 'Tenant-Erstellung und Gastzugriff gelesen' },
+      'entra.riskyUsers': { count: 4 },
+      'sharepoint.sites': { count: 22 },
+      'teams.teams': { count: 14 },
+      'intune.devices': { count: 240 },
+      'intune.compliance': { count: 3 },
+      'intune.configuration': { count: 8 },
+      'purview.labels': { count: 7 },
+      'defender.secureScore': { detail: '62 von 100' },
     },
   }
 }
@@ -62,6 +104,7 @@ export async function collectWithToken(
     assignedRoles: [],
     directoryRoleTemplateIds: [],
     attempts: {},
+    inventory: {},
   }
 
   try {
@@ -98,8 +141,7 @@ export async function collectWithToken(
     if (!app) {
       snapshot.attempts['entra.appRoleAssignments'] = { status: 'fehler', detail: 'Service Principal der App-Registrierung wurde nicht gefunden.' }
       snapshot.attempts['entra.directoryRoles'] = { status: 'fehler', detail: 'Service Principal der App-Registrierung wurde nicht gefunden.' }
-      return snapshot
-    }
+    } else {
     const assignments = await graphGetAll<AppRoleAssignment>(
       token,
       `servicePrincipals/${app.id}/appRoleAssignments?$select=resourceId,appRoleId`,
@@ -125,13 +167,88 @@ export async function collectWithToken(
       .filter((member) => member.roleTemplateId)
       .map((member) => member.roleTemplateId as string)
     snapshot.attempts['entra.directoryRoles'] = { status: 'gelesen' }
+    }
   } catch (error) {
     const result = failure(error)
     if (!snapshot.attempts['entra.appRoleAssignments']) snapshot.attempts['entra.appRoleAssignments'] = result
     if (!snapshot.attempts['entra.directoryRoles']) snapshot.attempts['entra.directoryRoles'] = result
   }
 
+  await readSurfaces(snapshot, token, fetchImpl)
   return snapshot
+}
+
+async function rememberList(snapshot: TenantSnapshot, id: string, token: string, path: string, fetchImpl: FetchLike) {
+  try {
+    const rows = await graphGetAll<Record<string, unknown>>(token, path, fetchImpl)
+    const note: InventoryNote = { count: rows.length }
+    if (id === 'defender.secureScore' && rows[0]) {
+      const current = rows[0].currentScore
+      const max = rows[0].maxScore
+      if (typeof current === 'number' && typeof max === 'number' && max > 0) note.detail = `${Math.round((current / max) * 100)} von 100`
+    }
+    if (id === 'admin.domains') {
+      const names = rows.map((row) => row.id).filter((name): name is string => typeof name === 'string')
+      if (names.length) note.detail = names.join(', ')
+    }
+    snapshot.inventory[id] = note
+    snapshot.attempts[id] = { status: rows.length ? 'gelesen' : 'leer' }
+  } catch (error) {
+    snapshot.attempts[id] = failure(error)
+  }
+}
+
+async function rememberCount(snapshot: TenantSnapshot, id: string, token: string, path: string, fetchImpl: FetchLike) {
+  try {
+    const count = await graphCount(token, path, fetchImpl)
+    snapshot.inventory[id] = { count }
+    snapshot.attempts[id] = { status: count ? 'gelesen' : 'leer' }
+  } catch (error) {
+    snapshot.attempts[id] = failure(error)
+  }
+}
+
+async function readSurfaces(snapshot: TenantSnapshot, token: string, fetchImpl: FetchLike) {
+  const lists = [
+    ['admin.domains', 'domains?$select=id,isDefault'],
+    ['admin.licenses', 'subscribedSkus?$select=skuId,skuPartNumber,consumedUnits'],
+    ['entra.activatedRoles', 'directoryRoles?$select=id,displayName'],
+    ['entra.namedLocations', 'identity/conditionalAccess/namedLocations?$select=id,displayName'],
+    ['intune.compliance', 'deviceManagement/deviceCompliancePolicies?$select=id,displayName'],
+    ['intune.configuration', 'deviceManagement/deviceConfigurations?$select=id,displayName'],
+    ['purview.labels', 'security/informationProtection/sensitivityLabels'],
+    ['defender.secureScore', 'security/secureScores?$top=1'],
+  ] as const
+  for (const [id, path] of lists) await rememberList(snapshot, id, token, path, fetchImpl)
+
+  const counts = [
+    ['entra.users', 'users/$count'],
+    ['entra.applications', 'applications/$count'],
+    ['entra.servicePrincipals', 'servicePrincipals/$count'],
+    ['entra.devices', 'devices/$count'],
+    ['entra.riskyUsers', 'identityProtection/riskyUsers/$count'],
+    ['sharepoint.sites', 'sites/$count'],
+    ['teams.teams', "groups/$count?$filter=resourceProvisioningOptions/Any(x:x eq 'Team')"],
+    ['intune.devices', 'deviceManagement/managedDevices/$count'],
+  ] as const
+  for (const [id, path] of counts) await rememberCount(snapshot, id, token, path, fetchImpl)
+
+  try {
+    const policy = await graphGet<Record<string, unknown>>(token, 'policies/authorizationPolicy', fetchImpl)
+    const guests = policy.allowInvitesFrom
+    snapshot.inventory['entra.authorizationPolicy'] = { detail: typeof guests === 'string' ? `Einladungen: ${guests}` : 'Benutzereinstellungen gelesen' }
+    snapshot.attempts['entra.authorizationPolicy'] = { status: 'gelesen' }
+  } catch (error) {
+    snapshot.attempts['entra.authorizationPolicy'] = failure(error)
+  }
+
+  try {
+    await graphGet(token, 'policies/authenticationMethodsPolicy', fetchImpl)
+    snapshot.inventory['entra.authenticationMethods'] = { detail: 'Richtlinie gelesen' }
+    snapshot.attempts['entra.authenticationMethods'] = { status: 'gelesen' }
+  } catch (error) {
+    snapshot.attempts['entra.authenticationMethods'] = failure(error)
+  }
 }
 
 export async function collectLive(

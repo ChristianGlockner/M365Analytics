@@ -6,8 +6,8 @@ import { evaluateCis } from '../src/cis.ts'
 import { fixtureSnapshot } from '../src/collect.ts'
 import { evaluateSnapshot } from '../src/evaluate.ts'
 import { readJson } from '../src/json.ts'
-import { defaultBaselineDir, permissionCatalogPath, workloadCatalogPath } from '../src/paths.ts'
-import type { PermissionCatalog, WorkloadResource } from '../src/types.ts'
+import { defaultBaselineDir, permissionCatalogPath, portalCatalogPath, workloadCatalogPath } from '../src/paths.ts'
+import type { AdminPortal, PermissionCatalog, WorkloadResource } from '../src/types.ts'
 
 const catalog = readJson<PermissionCatalog>(permissionCatalogPath)
 const workloads = readJson<WorkloadResource[]>(workloadCatalogPath)
@@ -46,6 +46,28 @@ test('fixture tenant shows the CA gaps the baseline is meant to catch', () => {
   assert.equal(byId.get('ca.extra:CA999-Custom-Block-Legacy'), 'info')
   assert.equal(byId.get('access.complete'), 'pass')
   assert.equal(byId.get('ca.rule:ca003'), 'pass')
+})
+
+test('every admin portal blade points at a known collector', () => {
+  const portals = readJson<AdminPortal[]>(portalCatalogPath)
+  const ids = new Set(workloads.map((resource) => resource.id))
+  const names = portals.map((portal) => portal.id)
+  for (const id of ['m365', 'entra', 'exchange', 'sharepoint', 'teams', 'intune', 'purview', 'defender', 'powerplatform', 'azure']) {
+    assert.ok(names.includes(id), id)
+  }
+  for (const portal of portals) {
+    for (const area of portal.areas) {
+      for (const blade of area.blades) assert.ok(ids.has(blade.resourceId), blade.resourceId)
+    }
+  }
+  const snapshot = fixtureSnapshot(baselines, catalog)
+  const { coverage } = evaluateSnapshot(snapshot, baselines, catalog, workloads)
+  const byId = new Map(coverage.map((entry) => [entry.id, entry.status]))
+  assert.equal(byId.get('purview.labels'), 'gelesen')
+  assert.equal(byId.get('intune.compliance'), 'gelesen')
+  assert.equal(byId.get('powerplatform.environments'), 'noch kein Collector')
+  assert.equal(byId.get('exchange.transport'), 'noch kein Collector')
+  assert.equal(byId.get('azure.subscriptions'), 'noch kein Collector')
 })
 
 test('analytics catalog is read-only and names every workload role once', () => {
