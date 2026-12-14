@@ -22,6 +22,8 @@ const en = {
   'Filter': 'Filter',
   'Aufsteigend': 'Ascending',
   'Absteigend': 'Descending',
+  'Alle Werte': 'All values',
+  'Eingabe grenzt die Liste ein.': 'Type to narrow the list.',
   'Schließen': 'Close',
   'Speichern': 'Save',
   'Bewegung': 'Motion',

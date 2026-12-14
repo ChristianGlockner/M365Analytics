@@ -79,6 +79,7 @@ export function mountTable(container, options) {
   } catch { /* defaults */ }
   let query = ''
   const columnFilters = {}
+  const hiddenValues = {}
   let sort = { key: columns[0]?.id || '', dir: 1 }
   let hiddenFilters = []
   let menu = ''
@@ -94,8 +95,10 @@ export function mountTable(container, options) {
     return options.rows.filter((row) => {
       if (hiddenFilters.length && filters.some((filter) => hiddenFilters.includes(filter.id) && filter.test(row))) return false
       for (const column of columns) {
+        const text = String(column.text(row) ?? '')
         const value = (columnFilters[column.id] || '').trim().toLowerCase()
-        if (value && !String(column.text(row) || '').toLowerCase().includes(value)) return false
+        if (value && !text.toLowerCase().includes(value)) return false
+        if (hiddenValues[column.id]?.has(text)) return false
       }
       if (!needle) return true
       return columns.some((column) => String(column.text(row) || '').toLowerCase().includes(needle))
@@ -170,7 +173,8 @@ export function mountTable(container, options) {
     row.innerHTML = ''
     for (const column of shown) {
       const cell = document.createElement('th')
-      cell.className = `sortable${sort.key === column.id ? ' sorted' : ''}${(columnFilters[column.id] || '').trim() ? ' filtered' : ''}`
+      const picked = hiddenValues[column.id]?.size
+      cell.className = `sortable${sort.key === column.id ? ' sorted' : ''}${(columnFilters[column.id] || '').trim() || picked ? ' filtered' : ''}`
       if (sort.key === column.id) cell.dataset.sort = sort.dir > 0 ? 'auf' : 'ab'
       cell.style.width = `${widths[column.id]}px`
       const button = document.createElement('button')
@@ -212,15 +216,85 @@ export function mountTable(container, options) {
     const field = document.createElement('input')
     field.className = 'colfilter'
     field.value = columnFilters[column.id] || ''
+    const values = valueList(column)
+    const list = document.createElement('div')
+    list.className = 'colvalues'
+    function paintValues() {
+      const needle = field.value.trim().toLowerCase()
+      const shown = values.filter(([text]) => !needle || text.toLowerCase().includes(needle))
+      const excluded = hiddenValues[column.id] || new Set()
+      list.innerHTML = ''
+      const all = document.createElement('label')
+      const allBox = document.createElement('input')
+      allBox.type = 'checkbox'
+      const visibleValues = shown.slice(0, 80)
+      allBox.checked = visibleValues.every(([text]) => !excluded.has(text))
+      allBox.addEventListener('change', () => {
+        const next = hiddenValues[column.id] || new Set()
+        for (const [text] of visibleValues) {
+          if (allBox.checked) next.delete(text)
+          else next.add(text)
+        }
+        hiddenValues[column.id] = next
+        markFiltered()
+        paintValues()
+        paintBody()
+      })
+      const allText = document.createElement('span')
+      allText.textContent = t('Alle Werte')
+      all.append(allBox, allText)
+      list.append(all)
+      for (const [text, count] of visibleValues) {
+        const row = document.createElement('label')
+        const box = document.createElement('input')
+        box.type = 'checkbox'
+        box.checked = !excluded.has(text)
+        box.addEventListener('change', () => {
+          const next = hiddenValues[column.id] || new Set()
+          if (box.checked) next.delete(text)
+          else next.add(text)
+          hiddenValues[column.id] = next
+          markFiltered()
+          paintBody()
+          allBox.checked = visibleValues.every(([value]) => !next.has(value))
+        })
+        const name = document.createElement('span')
+        name.textContent = text || '—'
+        name.title = text
+        const badge = document.createElement('b')
+        badge.textContent = String(count)
+        row.append(box, name, badge)
+        list.append(row)
+      }
+      if (shown.length > visibleValues.length) {
+        const more = document.createElement('div')
+        more.className = 'more'
+        more.textContent = t('Eingabe grenzt die Liste ein.')
+        list.append(more)
+      }
+    }
+    function markFiltered() {
+      cell.classList.toggle('filtered', Boolean(field.value.trim() || hiddenValues[column.id]?.size))
+    }
     field.addEventListener('input', () => {
       columnFilters[column.id] = field.value
-      cell.classList.toggle('filtered', Boolean(field.value.trim()))
+      markFiltered()
+      paintValues()
       paintBody()
     })
     label.append(field)
-    panel.append(ascending, descending, label)
+    panel.append(ascending, descending, label, list)
+    paintValues()
     document.body.append(panel)
     field.focus()
+  }
+  function valueList(column) {
+    const counts = new Map()
+    for (const row of options.rows) {
+      const text = String(column.text(row) ?? '')
+      counts.set(text, (counts.get(text) || 0) + 1)
+    }
+    return [...counts.entries()].sort((a, b) => a[0].localeCompare(b[0], 'de'))
   }
   function fillColumns(panel) {
     columns.forEach((column, index) => {
