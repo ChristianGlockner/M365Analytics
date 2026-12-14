@@ -8,10 +8,13 @@ export type Connection = {
   id: string
   customerId: string
   label: string
-  kind: 'fixture' | 'client_secret'
+  kind: 'fixture' | 'client_secret' | 'certificate' | 'admin'
   tenantId: string | null
   clientId: string | null
   clientSecret: string | null
+  certificatePem: string | null
+  privateKeyPem: string | null
+  accessToken: string | null
   createdAt: string
 }
 export type ScanRow = {
@@ -70,6 +73,15 @@ export function openStore(path: string) {
   if (!columns.some((column) => column.name === 'owner_sub')) {
     db.exec(`ALTER TABLE customers ADD COLUMN owner_sub TEXT NOT NULL DEFAULT ''`)
   }
+  const connectionColumns = db.prepare(`PRAGMA table_info(connections)`).all() as { name: string }[]
+  for (const [name, ddl] of [
+    ['auth_mode', `TEXT NOT NULL DEFAULT 'secret'`],
+    ['certificate_pem', 'TEXT'],
+    ['private_key_pem', 'TEXT'],
+    ['access_token', 'TEXT'],
+  ] as const) {
+    if (!connectionColumns.some((column) => column.name === name)) db.exec(`ALTER TABLE connections ADD COLUMN ${name} ${ddl}`)
+  }
   return db
 }
 
@@ -120,7 +132,9 @@ export function getConnection(db: DatabaseSync, id: string, ownerSub: string): C
   return db.prepare(
     `SELECT connections.id AS id, connections.customer_id AS customerId, connections.label AS label,
             connections.kind AS kind, connections.tenant_id AS tenantId, connections.client_id AS clientId,
-            connections.client_secret AS clientSecret, connections.created_at AS createdAt
+            connections.client_secret AS clientSecret, connections.certificate_pem AS certificatePem,
+            connections.private_key_pem AS privateKeyPem, connections.access_token AS accessToken,
+            connections.created_at AS createdAt
      FROM connections
      JOIN customers ON customers.id = connections.customer_id
      WHERE connections.id = ? AND customers.owner_sub = ?`,
@@ -130,31 +144,55 @@ export function getConnection(db: DatabaseSync, id: string, ownerSub: string): C
 export function listConnections(db: DatabaseSync, ownerSub: string, customerId: string) {
   if (!customerOwned(db, ownerSub, customerId)) return []
   return db.prepare(
-    `SELECT id, customer_id AS customerId, label, kind, tenant_id AS tenantId, client_id AS clientId, created_at AS createdAt
+    `SELECT id, customer_id AS customerId, label, kind, tenant_id AS tenantId, client_id AS clientId,
+            CASE WHEN client_secret IS NOT NULL AND client_secret != '' THEN 1 ELSE 0 END AS hasSecret,
+            CASE WHEN certificate_pem IS NOT NULL AND certificate_pem != '' THEN 1 ELSE 0 END AS hasCertificate,
+            CASE WHEN access_token IS NOT NULL AND access_token != '' THEN 1 ELSE 0 END AS hasAdmin,
+            created_at AS createdAt
      FROM connections WHERE customer_id = ? ORDER BY label`,
-  ).all(customerId) as Omit<Connection, 'clientSecret'>[]
+  ).all(customerId)
 }
 
 export function insertConnection(
   db: DatabaseSync,
   ownerSub: string,
-  input: { customerId: string; label: string; tenantId: string; clientId: string; clientSecret: string },
-): Omit<Connection, 'clientSecret'> | undefined {
+  input: {
+    customerId: string
+    label: string
+    tenantId: string
+    clientId: string
+    clientSecret?: string
+    certificatePem?: string
+    privateKeyPem?: string
+  },
+): { id: string; label: string; kind: string } | undefined {
   if (!customerOwned(db, ownerSub, input.customerId)) return undefined
+  const certificate = Boolean(input.certificatePem && input.privateKeyPem)
   const row = {
     id: crypto.randomUUID(),
-    customerId: input.customerId,
-    label: input.label,
-    kind: 'client_secret' as const,
-    tenantId: input.tenantId,
-    clientId: input.clientId,
+    kind: certificate ? 'certificate' : 'client_secret',
     createdAt: new Date().toISOString(),
   }
   db.prepare(
-    `INSERT INTO connections (id, customer_id, label, kind, tenant_id, client_id, client_secret, created_at)
-     VALUES (?, ?, ?, 'client_secret', ?, ?, ?, ?)`,
-  ).run(row.id, row.customerId, row.label, row.tenantId, row.clientId, input.clientSecret, row.createdAt)
-  return row
+    `INSERT INTO connections (id, customer_id, label, kind, tenant_id, client_id, client_secret, certificate_pem, private_key_pem, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    row.id,
+    input.customerId,
+    input.label,
+    row.kind,
+    input.tenantId,
+    input.clientId,
+    certificate ? null : input.clientSecret || null,
+    input.certificatePem || null,
+    input.privateKeyPem || null,
+    row.createdAt,
+  )
+  return { id: row.id, label: input.label, kind: row.kind }
+}
+
+export function saveAdminToken(db: DatabaseSync, connectionId: string, accessToken: string) {
+  db.prepare(`UPDATE connections SET access_token = ?, kind = CASE WHEN kind = 'fixture' THEN kind ELSE 'admin' END WHERE id = ?`).run(accessToken, connectionId)
 }
 
 export function insertScan(db: DatabaseSync, connectionId: string): ScanRow {

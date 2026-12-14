@@ -1,3 +1,4 @@
+import { createSign, randomUUID, X509Certificate } from 'node:crypto'
 import type {
   AppRoleAssignment,
   AssignedRole,
@@ -30,6 +31,54 @@ export async function acquireToken(
     throw new Error(payload.error_description || payload.error || `Token-Anfrage fehlgeschlagen (${response.status})`)
   }
   return payload.access_token
+}
+
+function base64url(buffer: Buffer) {
+  return buffer.toString('base64').replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
+}
+
+export async function acquireTokenWithCertificate(
+  tenantId: string,
+  clientId: string,
+  certificatePem: string,
+  privateKeyPem: string,
+  fetchImpl: FetchLike = fetch,
+): Promise<string> {
+  const certificate = new X509Certificate(certificatePem)
+  const now = Math.floor(Date.now() / 1000)
+  const header = base64url(Buffer.from(JSON.stringify({
+    alg: 'RS256',
+    typ: 'JWT',
+    x5t: base64url(Buffer.from(certificate.fingerprint.replaceAll(':', ''), 'hex')),
+  })))
+  const payload = base64url(Buffer.from(JSON.stringify({
+    aud: `https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`,
+    iss: clientId,
+    sub: clientId,
+    jti: randomUUID(),
+    nbf: now,
+    exp: now + 600,
+  })))
+  const signer = createSign('RSA-SHA256')
+  signer.update(`${header}.${payload}`)
+  const assertion = `${header}.${payload}.${base64url(signer.sign(privateKeyPem))}`
+  const body = new URLSearchParams({
+    client_id: clientId,
+    scope: 'https://graph.microsoft.com/.default',
+    grant_type: 'client_credentials',
+    client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
+    client_assertion: assertion,
+  })
+  const response = await fetchImpl(`https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body,
+  })
+  const token = (await response.json()) as { access_token?: string; error_description?: string; error?: string }
+  if (!response.ok || !token.access_token) {
+    throw new Error(token.error_description || token.error || `Token-Anfrage fehlgeschlagen (${response.status})`)
+  }
+  return token.access_token
 }
 
 export async function graphGetAll<T>(
@@ -84,6 +133,17 @@ export async function graphGet<T>(token: string, path: string, fetchImpl: FetchL
     error.status = 403
     throw error
   }
+  if (!response.ok) throw new Error(payload.error?.message || `Graph-Aufruf fehlgeschlagen (${response.status})`)
+  return payload
+}
+
+export async function graphPost<T>(token: string, path: string, body: unknown, fetchImpl: FetchLike = fetch): Promise<T> {
+  const response = await fetchImpl(`https://graph.microsoft.com/v1.0/${path.replace(/^\//, '')}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const payload = (await response.json()) as T & { error?: { message?: string } }
   if (!response.ok) throw new Error(payload.error?.message || `Graph-Aufruf fehlgeschlagen (${response.status})`)
   return payload
 }

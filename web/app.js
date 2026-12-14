@@ -1,37 +1,24 @@
+import { getLang, onLang, setLang, t } from './i18n.js'
+import { applyBrand, drawFlow, mountTable, openModal, setTheme } from './standard.js'
+
 const titles = {
   home: ['Admin-Portal', 'Alle Microsoft-365-Portale in einer Oberfläche.'],
-  cis: ['CIS Microsoft 365 Foundations', 'Nur gelesene Kontrollen zählen. Offene Flächen bleiben offen.'],
-  personal: ['Persönliche CA-Baseline', 'Vergleich mit der JSON aus CA_Policies. Eine Fläche unter Entra, nicht das Portal.'],
-  settings: ['App Registration', 'Leserechte für die Portale, eine App pro Tenant.'],
+  flow: ['Policy Flow', 'Dieselbe Grafik wie in der Vorlage: Wer, Wo, Wann, Dann.'],
+  cis: ['CIS Microsoft 365', 'Nur gelesene Kontrollen zählen.'],
+  personal: ['Persönliche CA-Baseline', 'JSON-Vorlage aus dem Standards-Ordner.'],
+  access: ['Zugang', 'App-Registrierung mit Secret oder Zertifikat, oder Anmeldung als Administrator im Browser.'],
+  standards: ['Standards', 'CIS und weitere Vorgaben kommen aus dieser Liste. Ein Ordner oder eine Quelle wird beim nächsten Lauf gelesen.'],
+  brand: ['Farben und Logo', 'Farben und Logo gelten für die ganze Oberfläche.'],
 }
 
 const shortName = {
-  m365: 'M365 Admin',
-  entra: 'Entra',
-  exchange: 'Exchange',
-  sharepoint: 'SharePoint',
-  teams: 'Teams',
-  intune: 'Intune',
-  purview: 'Purview',
-  defender: 'Defender',
-  powerplatform: 'Power Platform',
-  m365apps: 'M365 Apps',
-  azure: 'Azure',
+  m365: 'M365 Admin', entra: 'Entra', exchange: 'Exchange', sharepoint: 'SharePoint', teams: 'Teams',
+  intune: 'Intune', purview: 'Purview', defender: 'Defender', powerplatform: 'Power Platform', m365apps: 'M365 Apps', azure: 'Azure',
 }
 
-const state = {
-  portals: [],
-  catalog: null,
-  findings: [],
-  coverage: [],
-  inventory: {},
-  filter: 'fail',
-  scanned: false,
-  portalId: null,
-  bladeId: null,
-}
+const state = { portals: [], settings: null, findings: [], coverage: [], inventory: {}, policies: [], customers: [], scanned: false, portalId: null, page: 'home' }
 
-function escapeHtml(value) {
+function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
 }
 
@@ -46,56 +33,60 @@ function bladesOf(portal) {
   return portal.areas.flatMap((area) => area.blades)
 }
 
-function coverageOf(resourceId) {
-  return state.coverage.find((entry) => entry.id === resourceId)
-}
-
 function statusOf(resourceId) {
-  if (!state.scanned) return { label: 'noch nicht geprüft', kind: 'offen' }
-  const entry = coverageOf(resourceId)
-  if (!entry || entry.status === 'noch kein Collector') return { label: 'Collector fehlt', kind: 'offen' }
-  if (entry.status === 'gelesen') return { label: 'gelesen', kind: 'gelesen' }
-  if (entry.status === 'leer') return { label: 'leer', kind: 'offen' }
-  if (entry.status === 'verweigert') return { label: 'verweigert', kind: 'verweigert' }
-  return { label: entry.status, kind: 'fail' }
+  if (!state.scanned) return { label: t('noch nicht geprüft'), kind: 'offen' }
+  const entry = state.coverage.find((item) => item.id === resourceId)
+  if (!entry || entry.status === 'noch kein Collector') return { label: t('Collector fehlt'), kind: 'offen' }
+  if (entry.status === 'gelesen') return { label: t('gelesen'), kind: 'gelesen' }
+  return { label: entry.status, kind: entry.status === 'verweigert' ? 'fail' : 'offen' }
 }
 
-function portalReadCount(portal) {
-  const blades = bladesOf(portal)
-  const read = blades.filter((blade) => statusOf(blade.resourceId).kind === 'gelesen').length
-  return { read, total: blades.length }
+function applyI18n() {
+  for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n)
+  document.querySelectorAll('[data-lang]').forEach((button) => button.classList.toggle('active', button.dataset.lang === getLang()))
+  const [title, hint] = titles[state.page] || titles.home
+  if (state.page !== 'portal') {
+    document.querySelector('#pageTitle').textContent = t(title)
+    document.querySelector('#pageHint').textContent = t(hint)
+  }
+  document.querySelector('#themeBtn').title = document.documentElement.dataset.theme === 'dark' ? t('Hell') : t('Dunkel')
 }
 
 function show(page) {
+  state.page = page
   for (const section of document.querySelectorAll('.page')) section.classList.toggle('active', section.id === `page-${page}`)
   for (const button of document.querySelectorAll('.navitem[data-page], .navitem[data-portal]')) {
-    const on = button.dataset.page === page || (page === 'portal' && button.dataset.portal === state.portalId)
-    button.classList.toggle('active', on)
+    button.classList.toggle('active', button.dataset.page === page || (page === 'portal' && button.dataset.portal === state.portalId))
   }
-  const [title, hint] = titles[page] || titles.home
-  if (page !== 'portal') {
-    document.querySelector('#pageTitle').textContent = title
-    document.querySelector('#pageHint').textContent = hint
-    document.querySelector('#modbar').hidden = true
-  }
+  document.querySelector('#modbar').hidden = page !== 'portal'
+  document.querySelector('#settingsMenu').classList.remove('open')
+  document.querySelector('#langMenu').classList.remove('open')
+  applyI18n()
+  if (page === 'home') renderHome()
+  if (page === 'cis') renderFindings('#cisTable', (row) => row.pack === 'cis-m365', 'm365.cis')
+  if (page === 'personal') renderFindings('#personalTable', (row) => row.pack !== 'cis-m365', 'm365.personal')
+  if (page === 'flow') renderFlow()
+  if (page === 'standards') renderStandards()
+  if (page === 'brand') renderBrand()
+  if (page === 'access') renderAccess()
 }
 
 function renderNav() {
   document.querySelector('#portalNav').innerHTML = state.portals.map((portal) =>
-    `<button class="navitem" type="button" data-portal="${portal.id}"><span>${escapeHtml(shortName[portal.id] || portal.name)}</span></button>`).join('')
+    `<button class="navitem" type="button" data-portal="${portal.id}"><span>${esc(shortName[portal.id] || portal.name)}</span></button>`).join('')
 }
 
 function renderHome() {
   const blades = state.portals.flatMap(bladesOf)
   const read = blades.filter((blade) => statusOf(blade.resourceId).kind === 'gelesen').length
-  const open = state.scanned ? blades.length - read : blades.length
   document.querySelector('#homeStats').innerHTML = `
-    <div class="stat"><b>${state.portals.length}</b><span>Portale</span></div>
-    <div class="stat"><b>${state.scanned ? read : '—'}</b><span>Flächen gelesen</span></div>
-    <div class="stat"><b>${state.scanned ? open : '—'}</b><span>ohne Collector</span></div>`
+    <div class="stat"><b>${state.portals.length}</b><span>${t('Portale')}</span></div>
+    <div class="stat"><b>${state.scanned ? read : '—'}</b><span>${t('Flächen gelesen')}</span></div>
+    <div class="stat"><b>${state.scanned ? blades.length - read : '—'}</b><span>${t('ohne Collector')}</span></div>`
   document.querySelector('#portalCards').innerHTML = state.portals.map((portal) => {
-    const counts = portalReadCount(portal)
-    return `<button class="feature" type="button" data-portal="${portal.id}"><strong>${escapeHtml(portal.name)}</strong><span>${escapeHtml(portal.host)}</span><span>${state.scanned ? `${counts.read} von ${counts.total} Flächen gelesen` : `${counts.total} Flächen`}</span></button>`
+    const blades = bladesOf(portal)
+    const read = blades.filter((blade) => statusOf(blade.resourceId).kind === 'gelesen').length
+    return `<button class="feature" type="button" data-portal="${portal.id}"><strong>${esc(portal.name)}</strong><span>${esc(portal.host)}</span><span>${state.scanned ? `${read} / ${blades.length}` : blades.length}</span></button>`
   }).join('')
 }
 
@@ -107,74 +98,236 @@ function renderPortal() {
   document.querySelector('#portalNote').textContent = portal.note || ''
   document.querySelector('#modbar').hidden = false
   document.querySelector('#modbar').innerHTML = portal.areas.map((area) => `
-    <div class="pulldown">
-      <button class="pullhead" type="button">${escapeHtml(area.name)}</button>
-      <div class="pullmenu">
-        ${area.blades.map((blade) => `<button class="navitem" type="button" data-blade="${blade.id}">${escapeHtml(blade.name)}</button>`).join('')}
-      </div>
+    <div class="pulldown"><button class="pullhead" type="button">${esc(area.name)}</button>
+      <div class="pullmenu">${area.blades.map((blade) => `<button class="navitem" type="button" data-blade="${blade.id}">${esc(blade.name)}</button>`).join('')}</div>
     </div>`).join('')
-  const selected = state.bladeId
-  document.querySelector('#portalBody').innerHTML = portal.areas.map((area) => `
-    <div class="panel">
-      <h2>${escapeHtml(area.name)}</h2>
-      <table><thead><tr><th>Fläche</th><th>Stand</th><th>Gelesen</th></tr></thead><tbody>
-        ${area.blades.map((blade) => {
-          const status = statusOf(blade.resourceId)
-          const note = state.inventory[blade.resourceId] || {}
-          const text = [note.count != null ? String(note.count) : '', note.detail || ''].filter(Boolean).join(' · ')
-          return `<tr id="blade-${blade.id}"><td><strong>${escapeHtml(blade.name)}</strong></td><td class="status ${status.kind}">${escapeHtml(status.label)}</td><td>${escapeHtml(text || '—')}</td></tr>`
-        }).join('')}
-      </tbody></table>
-    </div>`).join('')
-  if (selected) document.querySelector(`#blade-${CSS.escape(selected)}`)?.scrollIntoView({ block: 'center' })
+  const rows = bladesOf(portal).map((blade) => {
+    const note = state.inventory[blade.resourceId] || {}
+    return { id: blade.id, name: blade.name, area: portal.areas.find((area) => area.blades.includes(blade))?.name || '', status: statusOf(blade.resourceId).label, detail: [note.count != null ? String(note.count) : '', note.detail || ''].filter(Boolean).join(' · ') }
+  })
+  mountTable(document.querySelector('#portalBody'), {
+    storage: `m365.portal.${portal.id}`,
+    rows,
+    columns: [
+      { id: 'name', label: 'Fläche', width: 240, text: (row) => row.name },
+      { id: 'area', label: 'Bereich', width: 180, text: (row) => row.area },
+      { id: 'status', label: 'Stand', width: 140, text: (row) => row.status },
+      { id: 'detail', label: 'Gelesen', text: (row) => row.detail },
+    ],
+  })
 }
 
-function scoreOf(rows) {
-  const pass = rows.filter((row) => row.status === 'pass').length
-  const fail = rows.filter((row) => row.status === 'fail').length
-  const decided = pass + fail
-  return { pass, fail, score: decided === 0 ? 0 : Math.round((pass / decided) * 100) }
+function renderFindings(selector, test, storage) {
+  const rows = state.findings.filter(test)
+  mountTable(document.querySelector(selector), {
+    storage,
+    rows,
+    empty: t('Noch kein Lauf.'),
+    filters: [
+      { id: 'fail', label: 'fail', test: (row) => row.status === 'fail' },
+      { id: 'pass', label: 'pass', test: (row) => row.status === 'pass' },
+      { id: 'info', label: 'info', test: (row) => row.status === 'info' || row.status === 'error' },
+    ],
+    columns: [
+      { id: 'status', label: 'Status', width: 110, text: (row) => row.status },
+      { id: 'title', label: 'Befund', width: 360, text: (row) => row.title },
+      { id: 'detail', label: 'Detail', text: (row) => row.detail },
+      { id: 'pack', label: 'Paket', width: 140, text: (row) => row.pack },
+    ],
+  })
+}
+
+function renderFlow() {
+  const pick = document.querySelector('#flowPick')
+  const board = document.querySelector('#flowBoard')
+  if (!state.policies.length) {
+    pick.innerHTML = ''
+    board.innerHTML = `<p class="hint">${t('Noch kein Lauf.')}</p>`
+    return
+  }
+  pick.innerHTML = `<select id="policyPick">${state.policies.map((policy) => `<option value="${esc(policy.id)}">${esc(policy.displayName)}</option>`).join('')}</select>`
+  const draw = () => {
+    const policy = state.policies.find((item) => item.id === pick.querySelector('select').value) || state.policies[0]
+    drawFlow(board, policy)
+  }
+  pick.querySelector('select').addEventListener('change', draw)
+  draw()
 }
 
 function renderStandards() {
-  const cis = state.findings.filter((finding) => finding.pack === 'cis-m365')
-  const checks = cis.filter((finding) => finding.status !== 'info')
-  const open = cis.filter((finding) => finding.status === 'info')
-  const summary = scoreOf(checks)
-  document.querySelector('#cis-summary').innerHTML = checks.length
-    ? `<p><strong>${summary.score}%</strong> der geprüften Entra-Kontrollen · ${open.length} Abschnitte ohne Collector</p>`
-    : '<p>Noch kein Lauf.</p>'
-  const table = (items) => items.length ? `<table><thead><tr><th>Status</th><th>Kontrolle</th><th>Bereich</th></tr></thead><tbody>
-    ${items.map((finding) => `<tr><td class="status ${finding.status}">${finding.status === 'info' ? 'offen' : finding.status}</td><td><strong>${escapeHtml(finding.title)}</strong><div class="hint">${escapeHtml(finding.detail)}</div></td><td>${escapeHtml(finding.workload)}</td></tr>`).join('')}
-  </tbody></table>` : ''
-  document.querySelector('#cis-body').innerHTML = table(checks) + table(open)
-
-  const personal = state.findings.filter((finding) => finding.pack !== 'cis-m365')
-  const visible = personal.filter((finding) => state.filter === 'all' || finding.status === state.filter)
-  const personalScore = scoreOf(personal)
-  document.querySelector('#personal-summary').innerHTML = personal.length
-    ? `<p><strong>${personalScore.score}%</strong> der Baseline-Regeln · ${personalScore.fail} Abweichungen</p>`
-    : '<p>Noch kein Lauf.</p>'
-  document.querySelector('#personal-body').innerHTML = visible.length
-    ? `<table><thead><tr><th>Status</th><th>Befund</th><th>Paket</th></tr></thead><tbody>
-        ${visible.map((finding) => `<tr><td class="status ${finding.status}">${finding.status}</td><td><strong>${escapeHtml(finding.title)}</strong><div class="hint">${escapeHtml(finding.detail)}</div></td><td>${escapeHtml(finding.pack)}</td></tr>`).join('')}
-      </tbody></table>`
-    : '<p class="hint">Keine Einträge in dieser Ansicht.</p>'
+  const rows = state.settings?.standards || []
+  mountTable(document.querySelector('#standardsTable'), {
+    storage: 'm365.standards',
+    rows,
+    columns: [
+      { id: 'name', label: 'Standard', width: 280, text: (row) => row.name },
+      { id: 'source', label: 'Quelle', text: (row) => row.source || '—' },
+      { id: 'enabled', label: 'Aktiv', width: 80, text: (row) => row.enabled ? 'ja' : 'nein' },
+    ],
+  })
+  const bar = document.createElement('div')
+  bar.className = 'actions'
+  const edit = document.createElement('button')
+  edit.className = 'btn'
+  edit.type = 'button'
+  edit.textContent = t('Speichern')
+  edit.addEventListener('click', () => editStandards())
+  bar.append(edit)
+  document.querySelector('#standardsTable').prepend(bar)
 }
 
-function renderCatalog() {
-  const workloads = state.catalog?.workloads || []
-  document.querySelector('#app-name').textContent = state.catalog?.appDisplayName || 'M365-Analytics'
-  document.querySelector('#catalog').innerHTML = `<table><thead><tr><th>Service</th><th>Workload</th><th>Status</th><th>Zweck</th><th>Rechte</th></tr></thead><tbody>
-    ${workloads.map((row) => `<tr><td>${escapeHtml(row.service)}</td><td>${escapeHtml(row.workload)}</td><td>${escapeHtml(row.status)}</td><td>${escapeHtml(row.purpose)}</td><td>${escapeHtml((row.permissions || []).join(', ') || '—')}</td></tr>`).join('')}
-  </tbody></table>`
+function editStandards() {
+  const form = document.createElement('div')
+  form.className = 'formgrid'
+  for (const item of state.settings.standards) {
+    const label = document.createElement('label')
+    label.className = 'field'
+    label.textContent = item.name
+    const input = document.createElement('input')
+    input.dataset.id = item.id
+    input.value = item.source || ''
+    label.append(input)
+    form.append(label)
+  }
+  openModal(t('Standards'), form, [{
+    label: t('Speichern'),
+    primary: true,
+    run: async (modal) => {
+      const standards = state.settings.standards.map((item) => ({ ...item, source: form.querySelector(`[data-id="${item.id}"]`).value }))
+      state.settings = await getJson('/api/settings', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...state.settings, standards }) })
+      modal.remove()
+      renderStandards()
+    },
+  }])
 }
 
-function openPortal(id, bladeId) {
-  state.portalId = id
-  state.bladeId = bladeId || null
-  show('portal')
-  renderPortal()
+function renderBrand() {
+  const brand = state.settings?.brand || {}
+  const panel = document.querySelector('#brandPanel')
+  panel.innerHTML = `<h2>${t('Farben und Logo')}</h2><div class="formgrid">
+    <label class="field">${t('Produkt')}<input id="brandProduct" value="${esc(brand.product || '')}" /></label>
+    <label class="field">Firma<input id="brandCompany" value="${esc(brand.company || '')}" /></label>
+    <label class="field">Orange<input id="brandOrange" type="color" value="${esc(brand.orange || '#FF6B00')}" /></label>
+    <label class="field">Amber<input id="brandAmber" type="color" value="${esc(brand.amber || '#FFB300')}" /></label>
+    <label class="field">Magenta<input id="brandMagenta" type="color" value="${esc(brand.magenta || '#D6006D')}" /></label>
+    <label class="field">Logo<input id="brandLogoFile" type="file" accept="image/*" /></label>
+  </div><div class="actions"><button class="btn primary" id="saveBrand" type="button">${t('Speichern')}</button></div>`
+  panel.querySelector('#saveBrand').addEventListener('click', async () => {
+    const file = panel.querySelector('#brandLogoFile').files[0]
+    let logo = brand.logo || ''
+    if (file) logo = await fileToData(file)
+    state.settings = await getJson('/api/settings', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...state.settings, brand: { ...brand, product: panel.querySelector('#brandProduct').value, company: panel.querySelector('#brandCompany').value, orange: panel.querySelector('#brandOrange').value, amber: panel.querySelector('#brandAmber').value, magenta: panel.querySelector('#brandMagenta').value, logo } }),
+    })
+    applyBrand(state.settings.brand)
+  })
+}
+
+function fileToData(file) {
+  return new Promise((resolve) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result || ''))
+    reader.readAsDataURL(file)
+  })
+}
+
+function renderAccess() {
+  const panel = document.querySelector('#accessPanel')
+  const customer = state.customers[0]
+  panel.innerHTML = `<h2>${t('Zugang')}</h2>
+    <p class="hint">Die Anmeldung als Administrator öffnet den Browser mit einem Autorisierungscode. Ein Gerätecode wird nicht verwendet. Die App kann danach mit einem Secret oder einem hinterlegten Zertifikat angelegt werden.</p>
+    <div class="formgrid">
+      <label class="field">Name<input id="accLabel" value="Tenant" /></label>
+      <label class="field">Tenant-Id<input id="accTenant" /></label>
+      <label class="field">Client-Id<input id="accClient" /></label>
+      <label class="field">${t('Secret')}<input id="accSecret" type="password" /></label>
+      <label class="field">${t('Zertifikat')} PEM<textarea id="accCert" rows="4"></textarea></label>
+      <label class="field">Privater Schlüssel PEM<textarea id="accKey" rows="4"></textarea></label>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="saveConn" type="button">${t('Speichern')}</button>
+      <button class="btn" id="adminLogin" type="button">${t('Als Administrator anmelden')}</button>
+      <button class="btn" id="createSecret" type="button">${t('App anlegen')} · ${t('Secret')}</button>
+      <button class="btn" id="createCert" type="button">${t('App anlegen')} · ${t('Zertifikat')}</button>
+    </div>
+    <p class="hint" id="accessNote"></p>`
+  const note = panel.querySelector('#accessNote')
+  panel.querySelector('#saveConn').addEventListener('click', async () => {
+    if (!customer) return
+    try {
+      await getJson(`/api/customers/${customer.id}/connections`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          label: panel.querySelector('#accLabel').value,
+          tenantId: panel.querySelector('#accTenant').value,
+          clientId: panel.querySelector('#accClient').value,
+          clientSecret: panel.querySelector('#accSecret').value,
+          certificatePem: panel.querySelector('#accCert').value,
+          privateKeyPem: panel.querySelector('#accKey').value,
+        }),
+      })
+      note.textContent = t('Speichern')
+      await loadConnections()
+    } catch (error) {
+      note.textContent = error.message
+    }
+  })
+  panel.querySelector('#adminLogin').addEventListener('click', () => {
+    if (!customer) return
+    const params = new URLSearchParams({
+      tenantId: panel.querySelector('#accTenant').value,
+      clientId: panel.querySelector('#accClient').value,
+      customerId: customer.id,
+    })
+    location.href = `/api/auth/start?${params}`
+  })
+  panel.querySelector('#createSecret').addEventListener('click', () => createApp('secret'))
+  panel.querySelector('#createCert').addEventListener('click', () => createApp('certificate'))
+}
+
+async function createApp(mode) {
+  const note = document.querySelector('#accessNote')
+  const id = document.querySelector('#connection').value
+  try {
+    const created = await getJson('/api/apps', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ connectionId: id, displayName: 'M365-Analytics', mode, certificatePem: document.querySelector('#accCert')?.value || '' }),
+    })
+    note.textContent = created.secret ? `${created.appId} · ${created.secret}` : created.appId
+  } catch (error) {
+    note.textContent = error.message
+  }
+}
+
+async function openScan(id) {
+  const scan = await getJson(`/api/scans/${id}`)
+  state.scanned = true
+  state.findings = await getJson(`/api/scans/${id}/findings`)
+  state.coverage = scan.summary?.coverage || []
+  state.inventory = scan.summary?.inventory || {}
+  state.policies = scan.summary?.policies || []
+  if (state.page === 'home') renderHome()
+  if (state.page === 'portal') renderPortal()
+  if (state.page === 'flow') renderFlow()
+  if (state.page === 'cis' || state.page === 'personal') show(state.page)
+}
+
+async function loadConnections() {
+  state.customers = await getJson('/api/customers')
+  const lists = await Promise.all(state.customers.map(async (customer) => {
+    const rows = await getJson(`/api/customers/${customer.id}/connections`)
+    return rows.map((row) => ({ ...row, customerName: customer.name }))
+  }))
+  const select = document.querySelector('#connection')
+  select.innerHTML = lists.flat().map((connection) => `<option value="${connection.id}">${esc(connection.customerName)} · ${esc(connection.label)}</option>`).join('')
+  if (select.value) {
+    const scans = await getJson(`/api/connections/${select.value}/scans`)
+    if (scans[0]) await openScan(scans[0].id)
+  }
 }
 
 document.body.addEventListener('click', (event) => {
@@ -183,14 +336,28 @@ document.body.addEventListener('click', (event) => {
     head.parentElement.classList.toggle('open')
     return
   }
-  const portal = event.target.closest('[data-portal]')
-  if (portal) {
-    openPortal(portal.dataset.portal)
+  const menuButton = event.target.closest('#settingsMenu > .bellbtn, #langMenu > .bellbtn')
+  if (menuButton) {
+    const menu = menuButton.parentElement
+    const open = menu.classList.contains('open')
+    document.querySelector('#settingsMenu').classList.remove('open')
+    document.querySelector('#langMenu').classList.remove('open')
+    menu.classList.toggle('open', !open)
     return
   }
-  const blade = event.target.closest('[data-blade]')
-  if (blade) {
-    state.bladeId = blade.dataset.blade
+  if (!event.target.closest('.pulldown')) {
+    document.querySelector('#settingsMenu').classList.remove('open')
+    document.querySelector('#langMenu').classList.remove('open')
+  }
+  const lang = event.target.closest('[data-lang]')
+  if (lang) {
+    setLang(lang.dataset.lang)
+    return
+  }
+  const portal = event.target.closest('[data-portal]')
+  if (portal) {
+    state.portalId = portal.dataset.portal
+    show('portal')
     renderPortal()
     return
   }
@@ -198,60 +365,31 @@ document.body.addEventListener('click', (event) => {
   if (page) show(page.dataset.page)
 })
 
-document.querySelector('.filters').addEventListener('click', (event) => {
-  const button = event.target.closest('[data-filter]')
-  if (!button) return
-  state.filter = button.dataset.filter
-  renderStandards()
+document.querySelector('#themeBtn').addEventListener('click', () => {
+  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
+  setTheme(next)
+  applyI18n()
 })
-
-async function openScan(id) {
-  const scan = await getJson(`/api/scans/${id}`)
-  state.scanned = true
-  state.findings = await getJson(`/api/scans/${id}/findings`)
-  state.coverage = scan.summary?.coverage || []
-  state.inventory = scan.summary?.inventory || {}
-  renderHome()
-  renderStandards()
-  if (state.portalId) renderPortal()
-}
-
-async function loadConnections() {
-  const customers = await getJson('/api/customers')
-  const lists = await Promise.all(customers.map(async (customer) => {
-    const rows = await getJson(`/api/customers/${customer.id}/connections`)
-    return rows.map((row) => ({ ...row, customerName: customer.name }))
-  }))
-  const select = document.querySelector('#connection')
-  select.innerHTML = lists.flat().map((connection) =>
-    `<option value="${connection.id}">${escapeHtml(connection.customerName)} · ${escapeHtml(connection.label)}</option>`).join('')
-  if (select.value) {
-    const scans = await getJson(`/api/connections/${select.value}/scans`)
-    if (scans[0]) await openScan(scans[0].id)
-  }
-}
 
 document.querySelector('#scan').addEventListener('click', async () => {
   const id = document.querySelector('#connection').value
   const status = document.querySelector('#runstate')
-  if (!id) {
-    status.textContent = 'Keine Verbindung.'
-    return
-  }
-  status.textContent = 'Läuft …'
+  if (!id) return
+  status.textContent = '…'
   try {
     const scan = await getJson(`/api/connections/${id}/scans`, { method: 'POST' })
     await openScan(scan.id)
-    status.textContent = 'Fertig.'
+    status.textContent = ''
   } catch (error) {
-    status.textContent = error instanceof Error ? error.message : 'Prüfung fehlgeschlagen.'
+    status.textContent = error.message
   }
 })
 
+onLang(() => { applyI18n(); show(state.page) })
+setTheme(localStorage.getItem('m365.theme') || 'light')
 state.portals = await getJson('/api/catalog/portals')
-state.catalog = await getJson('/api/catalog/permissions')
+state.settings = await getJson('/api/settings')
+applyBrand(state.settings.brand)
 renderNav()
-renderHome()
-renderCatalog()
 await loadConnections()
 show('home')

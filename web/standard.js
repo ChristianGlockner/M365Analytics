@@ -1,0 +1,289 @@
+import { t } from './i18n.js'
+
+export function applyBrand(brand = {}) {
+  const root = document.documentElement
+  const map = { orange: '--av-orange', amber: '--av-amber', magenta: '--av-magenta', ink: '--ink' }
+  for (const [key, variable] of Object.entries(map)) {
+    if (brand[key]) root.style.setProperty(variable, brand[key])
+  }
+  const title = document.querySelector('#brandTitle')
+  if (title && brand.product) title.textContent = brand.product
+  const logo = document.querySelector('#brandLogo')
+  if (logo) {
+    if (brand.logo) {
+      logo.src = brand.logo
+      logo.hidden = false
+    } else logo.hidden = true
+  }
+}
+
+export function setTheme(theme) {
+  const next = theme === 'dark' ? 'dark' : 'light'
+  document.documentElement.dataset.theme = next
+  localStorage.setItem('m365.theme', next)
+  return next
+}
+
+export function openModal(title, body, actions) {
+  const existing = document.querySelector('#modal')
+  existing?.remove()
+  const modal = document.createElement('div')
+  modal.id = 'modal'
+  modal.className = 'modal'
+  modal.innerHTML = `<div class="modalbox wide" role="dialog" aria-modal="true">
+    <div class="wifdiaghead"><h3></h3><button class="btn tiny" type="button" data-close>${t('Schließen')}</button></div>
+    <div class="modalbody"></div>
+    <div class="actions"></div>
+  </div>`
+  modal.querySelector('h3').textContent = title
+  modal.querySelector('.modalbody').append(body)
+  const bar = modal.querySelector('.actions')
+  for (const action of actions || []) {
+    const button = document.createElement('button')
+    button.className = action.primary ? 'btn primary' : 'btn'
+    button.type = 'button'
+    button.textContent = action.label
+    button.addEventListener('click', () => action.run(modal))
+    bar.append(button)
+  }
+  const close = () => modal.remove()
+  modal.addEventListener('click', (event) => { if (event.target === modal) close() })
+  modal.querySelector('[data-close]').addEventListener('click', close)
+  document.body.append(modal)
+  return modal
+}
+
+export function mountTable(container, options) {
+  const storage = options.storage || 'm365.table'
+  const columns = options.columns
+  const filters = options.filters || []
+  const widths = {}
+  columns.forEach((column, index) => { widths[column.id] = column.width || (index === 0 ? 240 : 160) })
+  try {
+    const saved = JSON.parse(localStorage.getItem(`${storage}.cols`) || '{}')
+    for (const [id, value] of Object.entries(saved)) {
+      if (widths[id] != null && value >= 48 && value <= 640) widths[id] = value
+    }
+  } catch { /* defaults */ }
+  let hidden = []
+  try {
+    const saved = JSON.parse(localStorage.getItem(`${storage}.hidden`) || '[]')
+    if (Array.isArray(saved)) hidden = saved
+  } catch { /* defaults */ }
+  let query = ''
+  let sort = { key: columns[0]?.id || '', dir: 1 }
+  let hiddenFilters = []
+  let menu = ''
+
+  function persistWidths() {
+    localStorage.setItem(`${storage}.cols`, JSON.stringify(widths))
+  }
+  function shownColumns() {
+    return columns.filter((column, index) => index === 0 || !hidden.includes(column.id))
+  }
+  function visibleRows() {
+    const needle = query.trim().toLowerCase()
+    return options.rows.filter((row) => {
+      if (hiddenFilters.length && filters.some((filter) => hiddenFilters.includes(filter.id) && filter.test(row))) return false
+      if (!needle) return true
+      return columns.some((column) => String(column.text(row) || '').toLowerCase().includes(needle))
+    }).sort((a, b) => {
+      const column = columns.find((item) => item.id === sort.key) || columns[0]
+      return String(column?.text(a) || '').localeCompare(String(column?.text(b) || ''), 'de') * sort.dir
+    })
+  }
+  function startResize(event, id) {
+    event.preventDefault()
+    event.stopPropagation()
+    const startX = event.clientX
+    const start = widths[id] || 160
+    const move = (pointer) => {
+      widths[id] = Math.max(48, Math.min(640, Math.round(start + pointer.clientX - startX)))
+      persistWidths()
+      paintBody()
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+
+  container.innerHTML = `<div class="tableblock">
+    <div class="mxlegend">
+      <label class="mxsearch"><input placeholder="${t('Suche')}" /></label>
+      ${filters.length ? `<div class="pulldown"><button class="pullhead" type="button" data-menu="filter">${t('Filter')}</button><div class="pullmenu" data-panel="filter"></div></div>` : ''}
+      <span class="mxcount"></span>
+      <div class="pulldown"><button class="pullhead" type="button" data-menu="cols">${t('Spalten')}</button><div class="pullmenu" data-panel="cols"></div></div>
+    </div>
+    <div class="tablewrap"><table class="matrixtable"><colgroup></colgroup><thead><tr></tr></thead><tbody></tbody></table></div>
+  </div>`
+  const input = container.querySelector('input')
+  input.value = ''
+  input.addEventListener('input', () => { query = input.value; paintBody() })
+  container.querySelectorAll('[data-menu]').forEach((button) => {
+    button.addEventListener('click', (event) => {
+      event.stopPropagation()
+      menu = menu === button.dataset.menu ? '' : button.dataset.menu
+      container.querySelectorAll('.pulldown').forEach((item) => item.classList.toggle('open', item.contains(button) && menu))
+    })
+  })
+
+  function paintHead() {
+    const shown = shownColumns()
+    container.querySelector('colgroup').innerHTML = shown.map((column) => `<col style="width:${widths[column.id]}px" />`).join('')
+    const row = container.querySelector('thead tr')
+    row.innerHTML = ''
+    for (const column of shown) {
+      const cell = document.createElement('th')
+      cell.style.width = `${widths[column.id]}px`
+      const button = document.createElement('button')
+      button.type = 'button'
+      button.className = sort.key === column.id ? 'on' : ''
+      button.innerHTML = `<span></span>${sort.key === column.id ? `<i>${sort.dir > 0 ? '↑' : '↓'}</i>` : ''}`
+      button.querySelector('span').textContent = column.label
+      button.addEventListener('click', () => {
+        sort = { key: column.id, dir: sort.key === column.id ? -sort.dir : 1 }
+        paintHead()
+        paintBody()
+      })
+      const grip = document.createElement('span')
+      grip.className = 'colgrip'
+      grip.title = t('Spalte ziehen')
+      grip.addEventListener('pointerdown', (event) => startResize(event, column.id))
+      cell.append(button, grip)
+      row.append(cell)
+    }
+    const cols = container.querySelector('[data-panel="cols"]')
+    cols.innerHTML = ''
+    columns.forEach((column, index) => {
+      const label = document.createElement('label')
+      const box = document.createElement('input')
+      box.type = 'checkbox'
+      box.checked = index === 0 || !hidden.includes(column.id)
+      box.disabled = index === 0
+      box.addEventListener('change', () => {
+        hidden = box.checked ? hidden.filter((id) => id !== column.id) : [...hidden, column.id]
+        localStorage.setItem(`${storage}.hidden`, JSON.stringify(hidden))
+        paintHead()
+        paintBody()
+      })
+      label.append(box, document.createTextNode(column.label))
+      cols.append(label)
+    })
+    const all = document.createElement('button')
+    all.type = 'button'
+    all.textContent = t('Alle einblenden')
+    all.addEventListener('click', () => {
+      hidden = []
+      localStorage.setItem(`${storage}.hidden`, '[]')
+      paintHead()
+      paintBody()
+    })
+    cols.append(all)
+    const filterPanel = container.querySelector('[data-panel="filter"]')
+    if (filterPanel) {
+      filterPanel.innerHTML = ''
+      for (const filter of filters) {
+        const label = document.createElement('label')
+        const box = document.createElement('input')
+        box.type = 'checkbox'
+        box.checked = !hiddenFilters.includes(filter.id)
+        box.addEventListener('change', () => {
+          hiddenFilters = box.checked ? hiddenFilters.filter((id) => id !== filter.id) : [...hiddenFilters, filter.id]
+          paintBody()
+        })
+        label.append(box, document.createTextNode(`${filter.label} (${options.rows.filter(filter.test).length})`))
+        filterPanel.append(label)
+      }
+    }
+  }
+  function paintBody() {
+    const body = container.querySelector('tbody')
+    const rows = visibleRows()
+    container.querySelector('.mxcount').textContent = String(rows.length)
+    const shown = shownColumns()
+    body.innerHTML = rows.length ? '' : `<tr><td class="empty" colspan="${shown.length}">${options.empty || t('Keine Einträge.')}</td></tr>`
+    for (const row of rows) {
+      const tr = document.createElement('tr')
+      for (const column of shown) {
+        const td = document.createElement('td')
+        const value = column.cell ? column.cell(row) : column.text(row)
+        if (value instanceof Node) td.append(value)
+        else td.textContent = value ?? ''
+        tr.append(td)
+      }
+      body.append(tr)
+    }
+  }
+  paintHead()
+  paintBody()
+}
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[char])
+}
+
+function clip(text, max) {
+  const value = String(text || '')
+  return value.length > max ? `${value.slice(0, max - 1)}…` : value
+}
+
+export function drawFlow(container, policy) {
+  const nodes = [
+    { id: 'policy', x: 270, y: 18, w: 240, h: 72, kicker: 'Policy', title: clip(policy.displayName, 36), sub: policy.state, tone: 'policy' },
+    { id: 'who', x: 36, y: 168, w: 214, h: 68, kicker: t('Wer'), title: clip(policy.audience, 32), sub: t('Einschließen'), tone: '' },
+    { id: 'where', x: 283, y: 168, w: 214, h: 68, kicker: t('Wo'), title: clip(policy.apps, 32), sub: t('Einschließen'), tone: '' },
+    { id: 'when', x: 530, y: 168, w: 214, h: 68, kicker: t('Wann'), title: clip(policy.session === '—' ? 'Beliebig' : policy.session, 32), sub: t('Bedingungen'), tone: '' },
+    { id: 'grant', x: 270, y: 312, w: 240, h: 68, kicker: t('Dann'), title: clip(policy.grant, 36), sub: 'Grant', tone: 'grant' },
+  ]
+  const edges = [['policy', 'who', t('Ziele')], ['policy', 'where', t('Gilt für')], ['policy', 'when', t('Wenn')], ['who', 'grant', ''], ['where', 'grant', ''], ['when', 'grant', '']]
+  const byId = Object.fromEntries(nodes.map((node) => [node.id, node]))
+  let zoom = 1
+  let pan = { x: 0, y: 0 }
+  let motion = true
+  container.innerHTML = `<div class="flowboard"><div class="flowbar"><h2>${t('Policy Flow')}</h2><label class="motiontoggle">${t('Bewegung')}<button class="switch on" type="button"><i></i></button></label></div><div class="flowstage"><div class="zoombar"><button type="button" data-zoom="out">−</button><button type="button" class="pct" data-zoom="reset">100%</button><button type="button" data-zoom="+">+</button></div><svg class="flowgraph motion" viewBox="0 0 780 400"></svg></div></div>`
+  const svg = container.querySelector('svg')
+  const stage = container.querySelector('.flowstage')
+  function anchor(node, side) {
+    if (side === 'n') return { x: node.x + node.w / 2, y: node.y }
+    return { x: node.x + node.w / 2, y: node.y + node.h }
+  }
+  function curve(from, to) {
+    const start = anchor(from, 's')
+    const end = anchor(to, 'n')
+    const mid = (start.y + end.y) / 2
+    return { path: `M ${start.x} ${start.y} C ${start.x} ${mid}, ${end.x} ${mid}, ${end.x} ${end.y}`, start, end }
+  }
+  function paint() {
+    svg.setAttribute('class', motion ? 'flowgraph motion' : 'flowgraph')
+    svg.style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`
+    container.querySelector('.pct').textContent = `${Math.round(zoom * 100)}%`
+    svg.innerHTML = edges.map(([fromId, toId, label], index) => {
+      const drawn = curve(byId[fromId], byId[toId])
+      return `<g><path d="${drawn.path}" class="wire" /><text class="elabel" x="${(drawn.start.x + drawn.end.x) / 2}" y="${(drawn.start.y + drawn.end.y) / 2 - 6}">${esc(label)}</text>${motion ? `<circle r="3.2" class="pulse"><animateMotion dur="${2.1 + index * 0.18}s" repeatCount="indefinite" path="${drawn.path}" /></circle>` : ''}</g>`
+    }).join('') + nodes.map((node) => `<g class="fnode ${node.tone}"><rect x="${node.x}" y="${node.y}" width="${node.w}" height="${node.h}" rx="10" /><text x="${node.x + 12}" y="${node.y + 18}" class="kicker">${esc(node.kicker)}</text><text x="${node.x + 12}" y="${node.y + 38}" class="title">${esc(node.title)}</text><text x="${node.x + 12}" y="${node.y + 54}" class="sub">${esc(node.sub || '')}</text></g>`).join('')
+  }
+  container.querySelector('.switch').addEventListener('click', (event) => {
+    motion = !motion
+    event.currentTarget.classList.toggle('on', motion)
+    paint()
+  })
+  container.querySelector('[data-zoom="out"]').addEventListener('click', () => { zoom = Math.max(0.45, zoom * 0.8); paint() })
+  container.querySelector('[data-zoom="+"]').addEventListener('click', () => { zoom = Math.min(2.8, zoom * 1.25); paint() })
+  container.querySelector('[data-zoom="reset"]').addEventListener('click', () => { zoom = 1; pan = { x: 0, y: 0 }; paint() })
+  let drag = null
+  stage.addEventListener('pointerdown', (event) => {
+    if (event.target.closest('.zoombar')) return
+    drag = { x: event.clientX, y: event.clientY, pan: { ...pan } }
+  })
+  stage.addEventListener('pointermove', (event) => {
+    if (!drag) return
+    pan = { x: drag.pan.x + event.clientX - drag.x, y: drag.pan.y + event.clientY - drag.y }
+    stage.classList.add('drag')
+    paint()
+  })
+  stage.addEventListener('pointerup', () => { drag = null; stage.classList.remove('drag') })
+  paint()
+}

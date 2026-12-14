@@ -54,6 +54,22 @@ test('fixture scan is reachable from the API and the secret is not returned', as
   assert.equal(rejected.status, 400)
 })
 
+test('admin login uses an authorization code and standards stay editable', async () => {
+  const settings = await api('/api/settings')
+  assert.equal(settings.status, 200)
+  assert.ok(settings.body.standards.some((item: { id: string }) => item.id === 'cis'))
+  const customers = await api('/api/customers')
+  const start = await fetch(`${base}/api/auth/start?tenantId=11111111-1111-1111-1111-111111111111&clientId=22222222-2222-2222-2222-222222222222&customerId=${customers.body[0].id}`, { redirect: 'manual' })
+  assert.equal(start.status, 302)
+  const location = start.headers.get('location') || ''
+  assert.match(location, /response_type=code/)
+  assert.equal(/device/i.test(location), false)
+  const page = await fetch(`${base}/`)
+  const html = await page.text()
+  assert.match(html, /ic-globe/)
+  assert.match(html, /themeBtn/)
+})
+
 test('two scans compare opened and closed findings', () => {
   const older: Finding[] = [
     { id: 'a', pack: 'p', workload: 'Entra', severity: 'high', status: 'fail', title: 'alt', detail: '' },

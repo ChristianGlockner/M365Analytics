@@ -1,6 +1,6 @@
 import { requiredRoles } from './access.ts'
 import { materializePolicies } from './baseline.ts'
-import { acquireToken, graphCount, graphGet, graphGetAll, mapAppRoles, readGroups, readPolicies } from './graph.ts'
+import { acquireToken, acquireTokenWithCertificate, graphCount, graphGet, graphGetAll, mapAppRoles, readGroups, readPolicies } from './graph.ts'
 import type {
   AppRoleAssignment,
   BaselineFile,
@@ -249,6 +249,18 @@ async function readSurfaces(snapshot: TenantSnapshot, token: string, fetchImpl: 
   } catch (error) {
     snapshot.attempts['entra.authenticationMethods'] = failure(error)
   }
+}
+
+export async function collectWithCertificate(
+  tenantId: string,
+  clientId: string,
+  certificatePem: string,
+  privateKeyPem: string,
+  catalog: PermissionCatalog,
+  fetchImpl: FetchLike = fetch,
+) {
+  const token = await acquireTokenWithCertificate(tenantId, clientId, certificatePem, privateKeyPem, fetchImpl)
+  return collectWithToken(token, clientId, catalog, fetchImpl)
 }
 
 export async function collectLive(

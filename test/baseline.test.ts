@@ -5,6 +5,7 @@ import { evaluateBaselines, loadBaselines, materializePolicies } from '../src/ba
 import { evaluateCis } from '../src/cis.ts'
 import { fixtureSnapshot } from '../src/collect.ts'
 import { evaluateSnapshot } from '../src/evaluate.ts'
+import { policyCards } from '../src/policies.ts'
 import { readJson } from '../src/json.ts'
 import { defaultBaselineDir, permissionCatalogPath, portalCatalogPath, workloadCatalogPath } from '../src/paths.ts'
 import type { AdminPortal, PermissionCatalog, WorkloadResource } from '../src/types.ts'
@@ -46,6 +47,14 @@ test('fixture tenant shows the CA gaps the baseline is meant to catch', () => {
   assert.equal(byId.get('ca.extra:CA999-Custom-Block-Legacy'), 'info')
   assert.equal(byId.get('access.complete'), 'pass')
   assert.equal(byId.get('ca.rule:ca003'), 'pass')
+})
+
+test('policy cards keep the flow fields the diagram needs', () => {
+  const cards = policyCards(fixtureSnapshot(baselines, catalog).policies)
+  const mfa = cards.find((card) => card.displayName.startsWith('CA000'))
+  assert.equal(mfa?.audience, 'Alle Benutzer')
+  assert.equal(mfa?.grant, 'MFA')
+  assert.ok(cards.length > 10)
 })
 
 test('every admin portal blade points at a known collector', () => {

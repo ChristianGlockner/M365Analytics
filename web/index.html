@@ -11,37 +11,29 @@
       <symbol id="ic-home" viewBox="0 0 24 24"><path fill="currentColor" d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5Z"/></symbol>
       <symbol id="ic-chevron" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M9 6l6 6-6 6"/></symbol>
       <symbol id="ic-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path fill="none" stroke="currentColor" stroke-width="1.6" d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18"/></symbol>
+      <symbol id="ic-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><ellipse cx="12" cy="12" rx="4.2" ry="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M4.6 7.6h14.8M4.6 16.4h14.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
     </svg>
     <div class="shell">
       <aside class="side">
         <div class="brand">
+          <img class="logo" id="brandLogo" alt="" hidden />
           <strong id="brandTitle">M365 Analytics</strong>
           <span id="brandSub">Admin-Portal</span>
         </div>
-        <nav class="nav" id="nav">
+        <nav class="nav">
           <div class="navgroup">
-            <button class="navitem solo active" type="button" data-page="home" title="Startseite">
-              <svg class="ic"><use href="#ic-home"></use></svg><span>Startseite</span>
-            </button>
+            <button class="navitem solo active" type="button" data-page="home"><svg class="ic"><use href="#ic-home"></use></svg><span data-i18n="Startseite">Startseite</span></button>
           </div>
-          <div class="navgroup open" data-group="portals">
-            <button class="navhead" type="button" title="Portale">
-              <span>Portale</span>
-              <svg class="ic chev"><use href="#ic-chevron"></use></svg>
-            </button>
+          <div class="navgroup open">
+            <button class="navhead" type="button"><span data-i18n="Portale">Portale</span><svg class="ic chev"><use href="#ic-chevron"></use></svg></button>
             <div class="navsub" id="portalNav"></div>
           </div>
-          <div class="navlabel">Prüfung</div>
-          <div class="navgroup">
-            <button class="navitem solo" type="button" data-page="cis"><span>CIS Microsoft 365</span></button>
-          </div>
-          <div class="navgroup">
-            <button class="navitem solo" type="button" data-page="personal"><span>Persönliche CA-Baseline</span></button>
-          </div>
+          <div class="navlabel" data-i18n="Prüfung">Prüfung</div>
+          <button class="navitem solo" type="button" data-page="flow"><span data-i18n="Policy Flow">Policy Flow</span></button>
+          <button class="navitem solo" type="button" data-page="cis"><span data-i18n="CIS Microsoft 365">CIS Microsoft 365</span></button>
+          <button class="navitem solo" type="button" data-page="personal"><span data-i18n="Persönliche CA-Baseline">Persönliche CA-Baseline</span></button>
         </nav>
-        <div class="sidefoot">
-          <div class="conn"><span class="dot"></span><span>Lokal, nur Lesen</span></div>
-        </div>
+        <div class="sidefoot"><div class="conn"><span class="dot"></span><span data-i18n="Lokal, nur Lesen">Lokal, nur Lesen</span></div></div>
       </aside>
       <div class="main">
         <header class="head">
@@ -50,20 +42,28 @@
             <p id="pageHint">Alle Microsoft-365-Portale in einer Oberfläche.</p>
           </div>
           <div class="headtools">
-            <div class="pulldown settingspull">
-              <button class="bellbtn" type="button" title="Zentrale Einstellungen" aria-label="Zentrale Einstellungen">
-                <svg class="ic"><use href="#ic-settings"></use></svg>
-              </button>
+            <div class="pulldown settingspull" id="settingsMenu">
+              <button class="bellbtn" type="button" title="Zentrale Einstellungen" aria-label="Zentrale Einstellungen"><svg class="ic"><use href="#ic-settings"></use></svg></button>
               <div class="pullmenu">
-                <button class="navitem" type="button" data-page="settings">App Registration</button>
+                <button class="navitem" type="button" data-page="access" data-i18n="Zugang">Zugang</button>
+                <button class="navitem" type="button" data-page="standards" data-i18n="Standards">Standards</button>
+                <button class="navitem" type="button" data-page="brand" data-i18n="Farben und Logo">Farben und Logo</button>
+              </div>
+            </div>
+            <button class="bellbtn" id="themeBtn" type="button" title="Hell" aria-label="Hell">☾</button>
+            <div class="pulldown langpull" id="langMenu">
+              <button class="bellbtn" type="button" title="Sprache" aria-label="Sprache"><svg class="ic"><use href="#ic-globe"></use></svg></button>
+              <div class="pullmenu">
+                <button class="navitem langbtn" type="button" data-lang="de"><svg class="flag" viewBox="0 0 18 12"><rect width="18" height="4" fill="#000"/><rect y="4" width="18" height="4" fill="#DD0000"/><rect y="8" width="18" height="4" fill="#FFCE00"/></svg><span>DE</span></button>
+                <button class="navitem langbtn" type="button" data-lang="en"><svg class="flag" viewBox="0 0 60 30"><rect width="60" height="30" fill="#012169"/><path d="M0 0 L60 30 M60 0 L0 30" stroke="#fff" stroke-width="8"/><path d="M30 0 V30 M0 15 H60" stroke="#C8102E" stroke-width="8"/></svg><span>EN</span></button>
               </div>
             </div>
           </div>
         </header>
         <div class="accent"></div>
         <nav class="modbar" id="runbar">
-          <label>Verbindung <select id="connection"></select></label>
-          <button id="scan" class="btn primary" type="button">Prüfen</button>
+          <label><span data-i18n="Verbindung">Verbindung</span> <select id="connection"></select></label>
+          <button id="scan" class="btn primary" type="button" data-i18n="Prüfen">Prüfen</button>
           <span id="runstate" class="hint"></span>
         </nav>
         <nav class="modbar" id="modbar" hidden></nav>
@@ -73,38 +73,19 @@
               <div class="heroglow"></div>
               <div class="herotext">
                 <span class="eyebrow">Microsoft 365</span>
-                <h2>Ein Admin-Portal über die Portale von Microsoft 365.</h2>
-                <p>Microsoft 365 Admin Center, Entra, Exchange, SharePoint, Teams, Intune, Purview, Defender, Power Platform und die Microsoft 365 Apps. Azure ist die nächste Fläche. Prüfen liest die Konfiguration des Tenants. Eine Fläche ohne Collector bleibt sichtbar und gilt nicht als bestanden.</p>
+                <h2 data-i18n="Ein Admin-Portal über die Portale von Microsoft 365.">Ein Admin-Portal über die Portale von Microsoft 365.</h2>
               </div>
               <div class="herostats" id="homeStats"></div>
             </div>
-            <p class="sect">Portale</p>
             <div class="features" id="portalCards"></div>
           </section>
-          <section class="page" id="page-portal">
-            <p class="hint" id="portalNote"></p>
-            <div id="portalBody"></div>
-          </section>
-          <section class="page" id="page-cis">
-            <div id="cis-summary" class="panel"></div>
-            <div id="cis-body"></div>
-          </section>
-          <section class="page" id="page-personal">
-            <div id="personal-summary" class="panel"></div>
-            <div class="filters">
-              <button type="button" class="btn tiny" data-filter="fail">Abweichungen</button>
-              <button type="button" class="btn tiny" data-filter="error">Platzhalter</button>
-              <button type="button" class="btn tiny" data-filter="all">Alle</button>
-            </div>
-            <div id="personal-body"></div>
-          </section>
-          <section class="page" id="page-settings">
-            <div class="panel">
-              <h2>App Registration <span class="pill" id="app-name">M365-Analytics</span></h2>
-              <p class="hint">Eine App pro Tenant, Zielgruppe AzureADMyOrg. <code>scripts/New-AnalyticsApp.ps1</code> weist die Leserechte zu. Geplante Workloads stehen im Katalog und bekommen keine Rolle.</p>
-              <div id="catalog"></div>
-            </div>
-          </section>
+          <section class="page" id="page-portal"><p class="hint" id="portalNote"></p><div id="portalBody"></div></section>
+          <section class="page" id="page-flow"><div id="flowPick" class="actions"></div><div id="flowBoard"></div></section>
+          <section class="page" id="page-cis"><div id="cisTable"></div></section>
+          <section class="page" id="page-personal"><div id="personalTable"></div></section>
+          <section class="page" id="page-access"><div class="panel" id="accessPanel"></div></section>
+          <section class="page" id="page-standards"><div id="standardsTable"></div></section>
+          <section class="page" id="page-brand"><div class="panel" id="brandPanel"></div></section>
         </main>
       </div>
     </div>

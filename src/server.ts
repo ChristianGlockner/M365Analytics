@@ -2,10 +2,15 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { readFileSync } from 'node:fs'
 import { extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { beginAdminLogin, takeAdminLogin } from './auth.ts'
+import { acquireToken, acquireTokenWithCertificate } from './graph.ts'
+import { createApplication } from './provision.ts'
 import { compareFindingSets } from './evaluate.ts'
 import { loadCatalogs, runScan } from './scan.ts'
+import { readSettings, writeSettings } from './settings.ts'
 import { dataDir, repoRoot } from './paths.ts'
 import {
+  getConnection,
   getScan,
   insertConnection,
   insertCustomer,
@@ -14,6 +19,7 @@ import {
   listFindings,
   listScans,
   openStore,
+  saveAdminToken,
   seedFixture,
 } from './store.ts'
 
@@ -24,7 +30,7 @@ const db = openStore(join(dataDir, 'analytics.db'))
 seedFixture(db, localOwner)
 
 const webRoot = resolve(repoRoot, 'web')
-const staticFiles = new Set(['/index.html', '/app.js', '/styles.css'])
+const staticFiles = new Set(['/index.html', '/app.js', '/styles.css', '/i18n.js', '/standard.js'])
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -62,7 +68,7 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> 
   for await (const chunk of req) {
     const buffer = Buffer.from(chunk)
     size += buffer.length
-    if (size > 32_768) {
+    if (size > 600_000) {
       const error = new Error('Anfrage ist zu groß') as Error & { status?: number }
       error.status = 413
       throw error
@@ -83,7 +89,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
         send(res, 403, { error: 'Nur lokal' })
         return
       }
-      await handleApi(req, res, db, localOwner, path)
+      await handleApi(req, res, db, localOwner, url)
       return
     }
     if (req.method === 'GET') {
@@ -111,16 +117,111 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   }
 }
 
+function portOf(req: IncomingMessage) {
+  const host = String(req.headers.host || '')
+  const match = host.match(/:(\d+)$/)
+  return match?.[1] || '4173'
+}
+
+async function exchangeCode(tenantId: string, clientId: string, secret: string, code: string, redirectUri: string, verifier: string) {
+  const body = new URLSearchParams({
+    client_id: clientId,
+    client_secret: secret,
+    grant_type: 'authorization_code',
+    code,
+    redirect_uri: redirectUri,
+    code_verifier: verifier,
+  })
+  const response = await fetch(`https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body,
+  })
+  const payload = (await response.json()) as { access_token?: string; error_description?: string }
+  if (!response.ok || !payload.access_token) throw new Error(payload.error_description || 'Code-Tausch fehlgeschlagen')
+  return payload.access_token
+}
+
 async function handleApi(
   req: IncomingMessage,
   res: ServerResponse,
   db: ReturnType<typeof openStore>,
   owner: string,
-  path: string,
+  url: URL,
 ) {
+  const path = url.pathname
   try {
     if (req.method === 'GET' && path === '/api/health') {
       send(res, 200, { ok: true })
+      return
+    }
+    if (req.method === 'GET' && path === '/api/settings') {
+      send(res, 200, readSettings())
+      return
+    }
+    if (req.method === 'PUT' && path === '/api/settings') {
+      const body = await readBody(req)
+      const current = readSettings()
+      send(res, 200, writeSettings({
+        brand: { ...current.brand, ...(body.brand as object || {}) },
+        standards: Array.isArray(body.standards) ? body.standards as never : current.standards,
+      }))
+      return
+    }
+    if (req.method === 'GET' && path === '/api/auth/start') {
+      const tenantId = url.searchParams.get('tenantId') || ''
+      const clientId = url.searchParams.get('clientId') || ''
+      const customerId = url.searchParams.get('customerId') || ''
+      if (!GUID.test(tenantId) || !GUID.test(clientId) || !customerId) {
+        send(res, 400, { error: 'Tenant-Id, Client-Id und Kunde sind nötig. Die Anmeldung läuft über einen Browser-Code, nicht über einen Gerätecode.' })
+        return
+      }
+      const redirectUri = `http://127.0.0.1:${portOf(req)}/api/auth/callback`
+      const location = beginAdminLogin({ tenantId, clientId, customerId, redirectUri })
+      res.writeHead(302, { location, 'cache-control': 'private, no-store' })
+      res.end()
+      return
+    }
+    if (req.method === 'GET' && path === '/api/auth/callback') {
+      const code = url.searchParams.get('code') || ''
+      const state = url.searchParams.get('state') || ''
+      const pending = takeAdminLogin(state)
+      if (!pending || !code) {
+        send(res, 400, { error: 'Die Anmeldung ist abgelaufen.' })
+        return
+      }
+      const connection = listConnections(db, localOwner, pending.customerId).find((item) => item.clientId === pending.clientId)
+      const stored = connection ? getConnection(db, connection.id, localOwner) : undefined
+      if (!stored?.clientSecret) {
+        send(res, 400, { error: 'Die Administrator-Anmeldung tauscht den Browser-Code mit dem Client-Secret. Ein Zertifikat gilt für die App-only-Anmeldung.' })
+        return
+      }
+      const redirectUri = `http://127.0.0.1:${portOf(req)}/api/auth/callback`
+      const token = await exchangeCode(pending.tenantId, pending.clientId, stored.clientSecret || '', code, redirectUri, pending.verifier)
+      saveAdminToken(db, stored.id, token)
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      res.end('<!doctype html><title>M365 Analytics</title><p>Angemeldet. Dieses Fenster kann geschlossen werden.</p><script>location.replace("/")</script>')
+      return
+    }
+    if (req.method === 'POST' && path === '/api/apps') {
+      const body = await readBody(req)
+      const connection = getConnection(db, String(body.connectionId || ''), localOwner)
+      if (!connection) return send(res, 404, { error: 'Verbindung nicht gefunden' })
+      const mode = body.mode === 'certificate' ? 'certificate' : 'secret'
+      const certificatePem = String(body.certificatePem || '')
+      if (mode === 'certificate' && !certificatePem.includes('BEGIN CERTIFICATE')) {
+        return send(res, 400, { error: 'Zertifikat im PEM-Format fehlt.' })
+      }
+      const token = connection.accessToken
+        || (connection.clientSecret ? await acquireToken(connection.tenantId || '', connection.clientId || '', connection.clientSecret) : '')
+      if (!token && connection.certificatePem && connection.privateKeyPem) {
+        const minted = await acquireTokenWithCertificate(connection.tenantId || '', connection.clientId || '', connection.certificatePem, connection.privateKeyPem)
+        const created = await createApplication(minted, String(body.displayName || 'M365-Analytics'), mode, certificatePem)
+        send(res, 201, created)
+        return
+      }
+      if (!token) return send(res, 400, { error: 'Keine berechtigte Anmeldung zum Anlegen der App.' })
+      send(res, 201, await createApplication(token, String(body.displayName || 'M365-Analytics'), mode, certificatePem))
       return
     }
     if (req.method === 'GET' && path === '/api/catalog/permissions') {
@@ -170,10 +271,13 @@ async function handleApi(
       const tenantId = String(body.tenantId || '').trim()
       const clientId = String(body.clientId || '').trim()
       const clientSecret = String(body.clientSecret || '')
-      if (!label || !GUID.test(tenantId) || !GUID.test(clientId) || !clientSecret) {
-        return send(res, 400, { error: 'Label, Tenant-Id, Client-Id und Client-Secret sind nötig. Ids müssen GUIDs sein.' })
+      const certificatePem = String(body.certificatePem || '')
+      const privateKeyPem = String(body.privateKeyPem || '')
+      const certificate = certificatePem.includes('BEGIN CERTIFICATE') && privateKeyPem.includes('BEGIN ')
+      if (!label || !GUID.test(tenantId) || !GUID.test(clientId) || (!clientSecret && !certificate)) {
+        return send(res, 400, { error: 'Label, Tenant-Id, Client-Id und entweder ein Secret oder ein Zertifikat sind nötig.' })
       }
-      const created = insertConnection(db, owner, { customerId: connectionList[1], label, tenantId, clientId, clientSecret })
+      const created = insertConnection(db, owner, { customerId: connectionList[1], label, tenantId, clientId, clientSecret, certificatePem, privateKeyPem })
       if (!created) return send(res, 404, { error: 'Mandant nicht gefunden' })
       send(res, 201, created)
       return
