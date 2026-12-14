@@ -76,13 +76,48 @@ function renderNav() {
     `<button class="navitem" type="button" data-portal="${portal.id}"><span>${esc(shortName[portal.id] || portal.name)}</span></button>`).join('')
 }
 
+function donut(parts) {
+  const total = parts.reduce((sum, part) => sum + part.value, 0)
+  const r = 42
+  const cx = 60
+  const cy = 60
+  let angle = -Math.PI / 2
+  const slices = total ? parts.filter((part) => part.value > 0).map((part) => {
+    const sweep = (part.value / total) * Math.PI * 2
+    const start = angle
+    angle += sweep
+    if (sweep >= Math.PI * 2 - 0.01) return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${part.color}" />`
+    const x1 = cx + r * Math.cos(start)
+    const y1 = cy + r * Math.sin(start)
+    const x2 = cx + r * Math.cos(angle)
+    const y2 = cy + r * Math.sin(angle)
+    return `<path d="M ${cx} ${cy} L ${x1.toFixed(2)} ${y1.toFixed(2)} A ${r} ${r} 0 ${sweep > Math.PI ? 1 : 0} 1 ${x2.toFixed(2)} ${y2.toFixed(2)} Z" fill="${part.color}" />`
+  }).join('') : `<circle cx="${cx}" cy="${cy}" r="${r}" fill="var(--line)" />`
+  return `<svg class="donut" viewBox="0 0 120 120">${slices}<circle cx="${cx}" cy="${cy}" r="26" fill="var(--card)" /><text x="60" y="65" text-anchor="middle">${total}</text></svg>`
+}
+
+function dashHtml(parts, bars) {
+  const max = Math.max(1, ...bars.map((bar) => bar.count))
+  return `<article class="chartcard"><h3>${t('Überblick')}</h3><div class="chartrow">${donut(parts)}<div class="legend">${parts.map((part) => `<span><i style="background:${part.color}"></i>${esc(part.label)} <b>${part.value}</b></span>`).join('')}</div></div></article>
+    <article class="chartcard"><h3>${t('Zahlen')}</h3><div class="bars">${bars.length ? bars.map((bar) => `<div class="bar"><span title="${esc(bar.name)}">${esc(bar.name)}</span><i><b style="width:${Math.round(bar.count / max * 100)}%"></b></i><em>${bar.count}</em></div>`).join('') : `<p class="hint">${t('Noch kein Lauf.')}</p>`}</div></article>`
+}
+
 function renderHome() {
   const blades = state.portals.flatMap(bladesOf)
   const read = blades.filter((blade) => statusOf(blade.resourceId).kind === 'gelesen').length
+  const missing = blades.length - read
   document.querySelector('#homeStats').innerHTML = `
     <div class="stat"><b>${state.portals.length}</b><span>${t('Portale')}</span></div>
     <div class="stat"><b>${state.scanned ? read : '—'}</b><span>${t('Flächen gelesen')}</span></div>
-    <div class="stat"><b>${state.scanned ? blades.length - read : '—'}</b><span>${t('ohne Collector')}</span></div>`
+    <div class="stat"><b>${state.scanned ? missing : '—'}</b><span>${t('ohne Collector')}</span></div>`
+  const bars = state.portals.map((portal) => ({
+    name: shortName[portal.id] || portal.name,
+    count: bladesOf(portal).filter((blade) => statusOf(blade.resourceId).kind === 'gelesen').length,
+  }))
+  document.querySelector('#homeDash').innerHTML = dashHtml([
+    { label: t('gelesen'), value: state.scanned ? read : 0, color: 'var(--ok)' },
+    { label: t('ohne Collector'), value: state.scanned ? missing : blades.length, color: 'var(--av-amber)' },
+  ], bars)
   document.querySelector('#portalCards').innerHTML = state.portals.map((portal) => {
     const blades = bladesOf(portal)
     const read = blades.filter((blade) => statusOf(blade.resourceId).kind === 'gelesen').length
@@ -96,6 +131,20 @@ function renderPortal() {
   document.querySelector('#pageTitle').textContent = portal.name
   document.querySelector('#pageHint').textContent = portal.host
   document.querySelector('#portalNote').textContent = portal.note || ''
+  const blades = bladesOf(portal)
+  const read = blades.filter((blade) => statusOf(blade.resourceId).kind === 'gelesen').length
+  const denied = blades.filter((blade) => statusOf(blade.resourceId).kind === 'fail').length
+  const open = blades.length - read - denied
+  const counts = blades.flatMap((blade) => {
+    const count = state.inventory[blade.resourceId]?.count
+    return count == null ? [] : [{ name: blade.name, count }]
+  }).sort((a, b) => b.count - a.count).slice(0, 8)
+  const kpis = counts.slice(0, 4)
+  document.querySelector('#portalDash').innerHTML = `${kpis.length ? `<div class="kpis">${kpis.map((item) => `<article><b>${item.count}</b><span>${esc(item.name)}</span></article>`).join('')}</div>` : ''}<div class="dash">${dashHtml([
+    { label: t('gelesen'), value: read, color: 'var(--ok)' },
+    { label: t('Collector fehlt'), value: open, color: 'var(--av-amber)' },
+    { label: t('verweigert'), value: denied, color: 'var(--fail)' },
+  ], counts)}</div>`
   document.querySelector('#modbar').hidden = false
   document.querySelector('#modbar').innerHTML = portal.areas.map((area) => {
     const chosen = area.blades.find((blade) => blade.id === state.bladeId)
