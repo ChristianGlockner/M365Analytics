@@ -20,6 +20,8 @@ const en = {
   'Spalten': 'Columns',
   'Alle einblenden': 'Show all',
   'Filter': 'Filter',
+  'Aufsteigend': 'Ascending',
+  'Absteigend': 'Descending',
   'Schließen': 'Close',
   'Speichern': 'Save',
   'Bewegung': 'Motion',

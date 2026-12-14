@@ -2,7 +2,7 @@ import { t } from './i18n.js'
 
 let closeOpenMenu = () => {}
 document.addEventListener('pointerdown', (event) => {
-  if (event.target.closest('.mxpicker, .mxcolmenu')) return
+  if (event.target.closest('.mxpicker, .mxcolmenu, .colmenu, thead th')) return
   closeOpenMenu()
 })
 
@@ -78,6 +78,7 @@ export function mountTable(container, options) {
     if (Array.isArray(saved)) hidden = saved
   } catch { /* defaults */ }
   let query = ''
+  const columnFilters = {}
   let sort = { key: columns[0]?.id || '', dir: 1 }
   let hiddenFilters = []
   let menu = ''
@@ -92,6 +93,10 @@ export function mountTable(container, options) {
     const needle = query.trim().toLowerCase()
     return options.rows.filter((row) => {
       if (hiddenFilters.length && filters.some((filter) => hiddenFilters.includes(filter.id) && filter.test(row))) return false
+      for (const column of columns) {
+        const value = (columnFilters[column.id] || '').trim().toLowerCase()
+        if (value && !String(column.text(row) || '').toLowerCase().includes(value)) return false
+      }
       if (!needle) return true
       return columns.some((column) => String(column.text(row) || '').toLowerCase().includes(needle))
     }).sort((a, b) => {
@@ -132,6 +137,7 @@ export function mountTable(container, options) {
   function closeMenu() {
     menu = ''
     document.querySelector('.mxcolmenu')?.remove()
+    document.querySelector('.colmenu')?.remove()
     container.querySelectorAll('.mxpicker > button').forEach((button) => button.classList.remove('on'))
   }
   closeOpenMenu = closeMenu
@@ -164,16 +170,18 @@ export function mountTable(container, options) {
     row.innerHTML = ''
     for (const column of shown) {
       const cell = document.createElement('th')
+      cell.className = `sortable${sort.key === column.id ? ' sorted' : ''}${(columnFilters[column.id] || '').trim() ? ' filtered' : ''}`
+      if (sort.key === column.id) cell.dataset.sort = sort.dir > 0 ? 'auf' : 'ab'
       cell.style.width = `${widths[column.id]}px`
       const button = document.createElement('button')
       button.type = 'button'
       button.className = sort.key === column.id ? 'on' : ''
-      button.innerHTML = `<span></span>${sort.key === column.id ? `<i>${sort.dir > 0 ? '↑' : '↓'}</i>` : ''}`
+      button.innerHTML = '<span></span><i class="colchev"></i>'
       button.querySelector('span').textContent = column.label
-      button.addEventListener('click', () => {
-        sort = { key: column.id, dir: sort.key === column.id ? -sort.dir : 1 }
-        paintHead()
-        paintBody()
+      button.addEventListener('click', (event) => {
+        event.stopPropagation()
+        if (menu === column.id) closeMenu()
+        else openColumnMenu(cell, column)
       })
       const grip = document.createElement('span')
       grip.className = 'colgrip'
@@ -182,6 +190,37 @@ export function mountTable(container, options) {
       cell.append(button, grip)
       row.append(cell)
     }
+  }
+  function openColumnMenu(cell, column) {
+    closeMenu()
+    menu = column.id
+    const box = cell.getBoundingClientRect()
+    const panel = document.createElement('div')
+    panel.className = 'colmenu'
+    panel.style.top = `${box.bottom + 4}px`
+    panel.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - 228))}px`
+    const ascending = document.createElement('button')
+    ascending.type = 'button'
+    ascending.textContent = t('Aufsteigend')
+    ascending.addEventListener('click', () => { sort = { key: column.id, dir: 1 }; closeMenu(); paintHead(); paintBody() })
+    const descending = document.createElement('button')
+    descending.type = 'button'
+    descending.textContent = t('Absteigend')
+    descending.addEventListener('click', () => { sort = { key: column.id, dir: -1 }; closeMenu(); paintHead(); paintBody() })
+    const label = document.createElement('label')
+    label.textContent = t('Filter')
+    const field = document.createElement('input')
+    field.className = 'colfilter'
+    field.value = columnFilters[column.id] || ''
+    field.addEventListener('input', () => {
+      columnFilters[column.id] = field.value
+      cell.classList.toggle('filtered', Boolean(field.value.trim()))
+      paintBody()
+    })
+    label.append(field)
+    panel.append(ascending, descending, label)
+    document.body.append(panel)
+    field.focus()
   }
   function fillColumns(panel) {
     columns.forEach((column, index) => {
