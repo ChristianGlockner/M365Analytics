@@ -137,19 +137,25 @@ label.field { display: flex; flex-direction: column; gap: 4px; color: var(--mute
 .selectface { width: 100%; border-radius: 8px; padding: 7px 10px; font-weight: 500; }
 .selectface::after, .pullhead::after { content: ''; width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid var(--muted); flex: none; }
 .selectface:hover, .pullhead:hover, .selectface:focus, .pullhead:focus { border-color: var(--av-orange); outline: 2px solid color-mix(in srgb, var(--av-orange) 35%, transparent); }
-.pullmenu { display: none; position: absolute; z-index: 40; top: 100%; left: 0; min-width: 220px; padding: 6px; margin-top: 6px; background: var(--card); color: var(--ink); border: 1px solid var(--av-orange); border-radius: 12px; box-shadow: 0 18px 44px rgba(31,31,31,.16); }
+.pullmenu { display: none; position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; min-width: 220px; padding: 6px; background: var(--card); color: var(--ink); border: 1px solid var(--av-orange); border-radius: 12px; box-shadow: 0 18px 44px rgba(31,31,31,.16); }
+.pullmenu::before { content: ''; position: absolute; left: 0; right: 0; top: -10px; height: 10px; }
 .settingspull .pullmenu, .langpull .pullmenu { left: auto; right: 0; }
-.pulldown.open > .pullmenu { display: block; }
+.pulldown:hover > .pullmenu, .pulldown.open > .pullmenu { display: block; }
+.pulldown:hover > .pullhead, .pulldown:hover > .selectface, .pulldown:hover > .bellbtn { border-color: var(--av-orange); color: var(--ink); }
 .pullmenu > button {
   display: flex; align-items: center; width: 100%; text-align: left; font: inherit; font-size: 13.5px; font-weight: 500;
   color: var(--ink); border: 0; background: transparent; border-radius: 8px; padding: 8px 10px; cursor: pointer;
 }
-.pullmenu > button:hover, .pullmenu > button.active { background: #fff2e8; }
+.pullmenu > button:hover, .pullmenu > button.active,
+.mxcolmenu label:hover, .colvalues label:hover, .colmenu button:hover { background: #fff2e8; }
 html[data-theme="dark"] .pullhead.active,
 html[data-theme="dark"] .pulldown.open > .pullhead,
 html[data-theme="dark"] .pulldown.open > .selectface,
 html[data-theme="dark"] .pullmenu > button:hover,
-html[data-theme="dark"] .pullmenu > button.active { background: #3A2A22; color: var(--ink); }
+html[data-theme="dark"] .pullmenu > button.active,
+html[data-theme="dark"] .mxcolmenu label:hover,
+html[data-theme="dark"] .colvalues label:hover,
+html[data-theme="dark"] .colmenu button:hover { background: #3A2A22; color: var(--ink); }
 .selectcombo > select.native { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; pointer-events: none; border: 0; }
 .headconn .selectface { width: 240px; max-width: 28vw; }
 input[type="checkbox"] {
