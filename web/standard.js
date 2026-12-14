@@ -1,8 +1,15 @@
 import { t } from './i18n.js'
 
+let closeOpenMenu = () => {}
+document.addEventListener('pointerdown', (event) => {
+  if (event.target.closest('.mxpicker, .mxcolmenu')) return
+  closeOpenMenu()
+})
+
 export function applyBrand(brand = {}) {
   const root = document.documentElement
-  const map = { orange: '--av-orange', amber: '--av-amber', magenta: '--av-magenta', ink: '--ink' }
+  const map = { orange: '--av-orange', amber: '--av-amber', magenta: '--av-magenta' }
+  root.style.removeProperty('--ink')
   for (const [key, variable] of Object.entries(map)) {
     if (brand[key]) root.style.setProperty(variable, brand[key])
   }
@@ -110,26 +117,46 @@ export function mountTable(container, options) {
     window.addEventListener('pointerup', up)
   }
 
+  document.querySelector('.mxcolmenu')?.remove()
   container.innerHTML = `<div class="tableblock">
     <div class="mxlegend">
-      <label class="mxsearch"><input placeholder="${t('Suche')}" /></label>
-      ${filters.length ? `<div class="pulldown"><button class="pullhead" type="button" data-menu="filter">${t('Filter')}</button><div class="pullmenu" data-panel="filter"></div></div>` : ''}
+      <label class="mxsearch"><svg class="ic"><use href="#ic-search"></use></svg><input placeholder="${t('Suche')}" /></label>
+      ${filters.length ? `<div class="mxpicker" data-menu="filter"><button type="button">${t('Filter')}</button></div>` : ''}
       <span class="mxcount"></span>
-      <div class="pulldown"><button class="pullhead" type="button" data-menu="cols">${t('Spalten')}</button><div class="pullmenu" data-panel="cols"></div></div>
+      <div class="mxpicker" data-menu="cols"><button type="button">${t('Spalten')}</button></div>
     </div>
     <div class="tablewrap"><table class="matrixtable"><colgroup></colgroup><thead><tr></tr></thead><tbody></tbody></table></div>
   </div>`
   const input = container.querySelector('input')
-  input.value = ''
   input.addEventListener('input', () => { query = input.value; paintBody() })
-  container.querySelectorAll('[data-menu]').forEach((button) => {
+  function closeMenu() {
+    menu = ''
+    document.querySelector('.mxcolmenu')?.remove()
+    container.querySelectorAll('.mxpicker > button').forEach((button) => button.classList.remove('on'))
+  }
+  closeOpenMenu = closeMenu
+  function openMenu(kind, anchor) {
+    closeMenu()
+    menu = kind
+    anchor.classList.add('on')
+    const box = anchor.getBoundingClientRect()
+    const panel = document.createElement('div')
+    panel.className = 'mxcolmenu'
+    panel.style.top = `${box.bottom + 6}px`
+    panel.style.left = `${Math.max(8, Math.min(box.left, window.innerWidth - 296))}px`
+    panel.addEventListener('pointerdown', (event) => event.stopPropagation())
+    if (kind === 'cols') fillColumns(panel)
+    else fillFilters(panel)
+    document.body.append(panel)
+  }
+  container.querySelectorAll('.mxpicker > button').forEach((button) => {
     button.addEventListener('click', (event) => {
       event.stopPropagation()
-      menu = menu === button.dataset.menu ? '' : button.dataset.menu
-      container.querySelectorAll('.pulldown').forEach((item) => item.classList.toggle('open', item.contains(button) && menu))
+      const picker = button.parentElement
+      if (menu === picker.dataset.menu) closeMenu()
+      else openMenu(picker.dataset.menu, button)
     })
   })
-
   function paintHead() {
     const shown = shownColumns()
     container.querySelector('colgroup').innerHTML = shown.map((column) => `<col style="width:${widths[column.id]}px" />`).join('')
@@ -155,8 +182,8 @@ export function mountTable(container, options) {
       cell.append(button, grip)
       row.append(cell)
     }
-    const cols = container.querySelector('[data-panel="cols"]')
-    cols.innerHTML = ''
+  }
+  function fillColumns(panel) {
     columns.forEach((column, index) => {
       const label = document.createElement('label')
       const box = document.createElement('input')
@@ -170,7 +197,7 @@ export function mountTable(container, options) {
         paintBody()
       })
       label.append(box, document.createTextNode(column.label))
-      cols.append(label)
+      panel.append(label)
     })
     const all = document.createElement('button')
     all.type = 'button'
@@ -181,29 +208,42 @@ export function mountTable(container, options) {
       paintHead()
       paintBody()
     })
-    cols.append(all)
-    const filterPanel = container.querySelector('[data-panel="filter"]')
-    if (filterPanel) {
-      filterPanel.innerHTML = ''
-      for (const filter of filters) {
-        const label = document.createElement('label')
-        const box = document.createElement('input')
-        box.type = 'checkbox'
-        box.checked = !hiddenFilters.includes(filter.id)
-        box.addEventListener('change', () => {
-          hiddenFilters = box.checked ? hiddenFilters.filter((id) => id !== filter.id) : [...hiddenFilters, filter.id]
-          paintBody()
-        })
-        label.append(box, document.createTextNode(`${filter.label} (${options.rows.filter(filter.test).length})`))
-        filterPanel.append(label)
-      }
+    panel.append(all)
+  }
+  function fillFilters(panel) {
+    for (const filter of filters) {
+      const label = document.createElement('label')
+      const box = document.createElement('input')
+      box.type = 'checkbox'
+      box.checked = !hiddenFilters.includes(filter.id)
+      box.addEventListener('change', () => {
+        hiddenFilters = box.checked ? hiddenFilters.filter((id) => id !== filter.id) : [...hiddenFilters, filter.id]
+        const count = label.querySelector('b')
+        if (count) count.textContent = String(options.rows.filter(filter.test).length)
+        paintBody()
+      })
+      const count = document.createElement('b')
+      count.textContent = String(options.rows.filter(filter.test).length)
+      label.append(box, document.createTextNode(filter.label), count)
+      panel.append(label)
     }
+    const all = document.createElement('button')
+    all.type = 'button'
+    all.textContent = t('Alle einblenden')
+    all.addEventListener('click', () => {
+      hiddenFilters = []
+      panel.querySelectorAll('input').forEach((box) => { box.checked = true })
+      paintBody()
+    })
+    panel.append(all)
   }
   function paintBody() {
     const body = container.querySelector('tbody')
     const rows = visibleRows()
-    container.querySelector('.mxcount').textContent = String(rows.length)
     const shown = shownColumns()
+    const table = container.querySelector('table')
+    table.style.minWidth = `${shown.reduce((sum, column) => sum + (widths[column.id] || 160), 0)}px`
+    container.querySelector('.mxcount').textContent = String(rows.length)
     body.innerHTML = rows.length ? '' : `<tr><td class="empty" colspan="${shown.length}">${options.empty || t('Keine Einträge.')}</td></tr>`
     for (const row of rows) {
       const tr = document.createElement('tr')
@@ -211,6 +251,7 @@ export function mountTable(container, options) {
         const td = document.createElement('td')
         const value = column.cell ? column.cell(row) : column.text(row)
         if (value instanceof Node) td.append(value)
+        else if (column.id === 'status' || column.id === 'enabled') td.append(statusBadge(value))
         else td.textContent = value ?? ''
         tr.append(td)
       }
@@ -219,6 +260,17 @@ export function mountTable(container, options) {
   }
   paintHead()
   paintBody()
+}
+
+function statusBadge(value) {
+  const text = String(value ?? '')
+  const key = text.toLowerCase()
+  const badge = document.createElement('span')
+  const good = key === 'pass' || key === 'gelesen' || key === 'ja' || key === 'bestanden'
+  const bad = key === 'fail' || key === 'error' || key === 'fehler' || key === 'lücke' || key === 'verweigert'
+  badge.className = `badge ${good ? 'ok' : bad ? 'bad' : 'off'}`
+  badge.textContent = text
+  return badge
 }
 
 function esc(value) {
