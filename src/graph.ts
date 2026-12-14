@@ -81,6 +81,30 @@ export async function acquireTokenWithCertificate(
   return token.access_token
 }
 
+export async function graphGetLimited<T>(
+  token: string,
+  pathOrUrl: string,
+  limit: number,
+  fetchImpl: FetchLike = fetch,
+  extraHeaders: Record<string, string> = {},
+): Promise<T[]> {
+  const items: T[] = []
+  let next = pathOrUrl.startsWith('https://') ? pathOrUrl : `https://graph.microsoft.com/v1.0/${pathOrUrl.replace(/^\//, '')}`
+  while (next && items.length < limit) {
+    const response = await fetchImpl(next, { headers: { authorization: `Bearer ${token}`, ...extraHeaders } })
+    const payload = (await response.json()) as { value?: T[]; '@odata.nextLink'?: string; error?: { message?: string } }
+    if (response.status === 403) {
+      const error = new Error(payload.error?.message || 'Zugriff verweigert') as Error & { status?: number }
+      error.status = 403
+      throw error
+    }
+    if (!response.ok) throw new Error(payload.error?.message || `Graph-Aufruf fehlgeschlagen (${response.status})`)
+    if (Array.isArray(payload.value)) items.push(...payload.value)
+    next = payload['@odata.nextLink'] || ''
+  }
+  return items.slice(0, limit)
+}
+
 export async function graphGetAll<T>(
   token: string,
   pathOrUrl: string,

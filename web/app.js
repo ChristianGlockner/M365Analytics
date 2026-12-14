@@ -155,7 +155,23 @@ function renderPortal() {
       </div>
     </div>`
   }).join('')
-  const rows = bladesOf(portal).filter((blade) => !state.bladeId || blade.id === state.bladeId).map((blade) => {
+  const chosenBlade = blades.find((blade) => blade.id === state.bladeId)
+  const chosenNote = chosenBlade ? state.inventory[chosenBlade.resourceId] : null
+  if (chosenNote?.rows?.length && chosenNote.columns?.length) {
+    document.querySelector('#portalNote').textContent = [portal.note, chosenNote.detail].filter(Boolean).join(' · ')
+    mountTable(document.querySelector('#portalBody'), {
+      storage: `m365.rows.${chosenBlade.resourceId}`,
+      rows: chosenNote.rows,
+      columns: chosenNote.columns.map((column, index) => ({
+        id: column.id,
+        label: column.label,
+        width: index === 0 ? 240 : 180,
+        text: (row) => row[column.id] || '',
+      })),
+    })
+    return
+  }
+  const rows = blades.filter((blade) => !state.bladeId || blade.id === state.bladeId).map((blade) => {
     const note = state.inventory[blade.resourceId] || {}
     return { id: blade.id, name: blade.name, area: portal.areas.find((area) => area.blades.includes(blade))?.name || '', status: statusOf(blade.resourceId).label, detail: [note.count != null ? String(note.count) : '', note.detail || ''].filter(Boolean).join(' · ') }
   })

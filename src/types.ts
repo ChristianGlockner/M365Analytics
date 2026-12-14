@@ -61,9 +61,16 @@ export type AdminPortal = {
   areas: { name: string; blades: PortalBlade[] }[]
 }
 
+export type InventoryColumn = {
+  id: string
+  label: string
+}
+
 export type InventoryNote = {
   count?: number
   detail?: string
+  columns?: InventoryColumn[]
+  rows?: Record<string, string>[]
 }
 
 export type AssignedRole = {

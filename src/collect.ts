@@ -1,6 +1,6 @@
 import { requiredRoles } from './access.ts'
 import { materializePolicies } from './baseline.ts'
-import { acquireToken, acquireTokenWithCertificate, graphCount, graphGet, graphGetAll, mapAppRoles, readGroups, readPolicies } from './graph.ts'
+import { acquireToken, acquireTokenWithCertificate, graphCount, graphGet, graphGetAll, graphGetLimited, mapAppRoles, readGroups, readPolicies } from './graph.ts'
 import type {
   AppRoleAssignment,
   BaselineFile,
@@ -33,7 +33,7 @@ export function fixtureSnapshot(files: BaselineFile[], catalog: PermissionCatalo
     sessionControls: null,
   })
   const read: CoverageStatus = 'gelesen'
-  return {
+  const snapshot = {
     organizationName: 'Beispieltenant',
     policies,
     groups,
@@ -46,6 +46,8 @@ export function fixtureSnapshot(files: BaselineFile[], catalog: PermissionCatalo
       'entra.appRoleAssignments': { status: read },
       'entra.directoryRoles': { status: read },
       'entra.users': { status: read },
+      'entra.guests': { status: read },
+      'm365.contacts': { status: read },
       'entra.activatedRoles': { status: read },
       'admin.licenses': { status: read },
       'admin.domains': { status: read },
@@ -67,11 +69,78 @@ export function fixtureSnapshot(files: BaselineFile[], catalog: PermissionCatalo
     inventory: {
       'entra.organization': { detail: 'Beispieltenant' },
       'entra.conditionalAccess.policies': { count: policies.length },
-      'entra.groups': { count: groups.length },
-      'entra.users': { count: 1280 },
+      'entra.groups': {
+        count: groups.length,
+        columns: [{ id: 'name', label: 'Gruppe' }],
+        rows: groups.map((group) => ({ name: group.displayName })),
+      },
+      'entra.users': {
+        count: 1280,
+        detail: '4 von 1280',
+        columns: [
+          { id: 'name', label: 'Name' },
+          { id: 'upn', label: 'Anmeldung' },
+          { id: 'type', label: 'Typ' },
+          { id: 'enabled', label: 'Aktiv' },
+          { id: 'licenses', label: 'Lizenzen' },
+        ],
+        rows: [
+          { name: 'Anna Berger', upn: 'anna.berger@beispiel.de', type: 'Member', enabled: 'ja', licenses: 'Microsoft 365 E5' },
+          { name: 'Jonas Keller', upn: 'jonas.keller@beispiel.de', type: 'Member', enabled: 'ja', licenses: 'Microsoft 365 E3' },
+          { name: 'Lea Hofmann', upn: 'lea.hofmann@beispiel.de', type: 'Member', enabled: 'nein', licenses: '' },
+          { name: 'Dienst Backup', upn: 'backup@beispiel.de', type: 'Member', enabled: 'ja', licenses: '' },
+        ],
+      },
+      'entra.guests': {
+        count: 36,
+        detail: '2 von 36',
+        columns: [
+          { id: 'name', label: 'Name' },
+          { id: 'upn', label: 'Anmeldung' },
+          { id: 'enabled', label: 'Aktiv' },
+        ],
+        rows: [
+          { name: 'Mira Soler', upn: 'mira.soler_partner.com#EXT#@beispiel.de', enabled: 'ja' },
+          { name: 'Tom Meier', upn: 'tom.meier_fabrikam.com#EXT#@beispiel.de', enabled: 'nein' },
+        ],
+      },
+      'm365.contacts': {
+        count: 2,
+        columns: [
+          { id: 'name', label: 'Name' },
+          { id: 'mail', label: 'E-Mail' },
+        ],
+        rows: [
+          { name: 'Empfang', mail: 'empfang@beispiel.de' },
+          { name: 'Partnerdesk', mail: 'partner@contoso.com' },
+        ],
+      },
       'entra.activatedRoles': { count: 18 },
-      'admin.licenses': { count: 6 },
-      'admin.domains': { count: 2, detail: 'beispiel.onmicrosoft.com, beispiel.de' },
+      'admin.licenses': {
+        count: 6,
+        columns: [
+          { id: 'name', label: 'Lizenz' },
+          { id: 'used', label: 'Zugewiesen' },
+          { id: 'total', label: 'Verfügbar' },
+        ],
+        rows: [
+          { name: 'Microsoft 365 E5', used: '420', total: '500' },
+          { name: 'Microsoft 365 E3', used: '610', total: '700' },
+          { name: 'Exchange Online (Plan 2)', used: '40', total: '50' },
+        ],
+      },
+      'admin.domains': {
+        count: 2,
+        detail: 'beispiel.onmicrosoft.com, beispiel.de',
+        columns: [
+          { id: 'name', label: 'Domäne' },
+          { id: 'default', label: 'Standard' },
+        ],
+        rows: [
+          { name: 'beispiel.de', default: 'ja' },
+          { name: 'beispiel.onmicrosoft.com', default: 'nein' },
+        ],
+      },
       'entra.devices': { count: 310 },
       'entra.applications': { count: 46 },
       'entra.servicePrincipals': { count: 120 },
@@ -88,6 +157,8 @@ export function fixtureSnapshot(files: BaselineFile[], catalog: PermissionCatalo
       'defender.secureScore': { detail: '62 von 100' },
     },
   }
+  attachKnownRows(snapshot)
+  return snapshot
 }
 
 type Member = { '@odata.type'?: string; roleTemplateId?: string }
@@ -98,6 +169,7 @@ export async function collectWithToken(
   catalog: PermissionCatalog,
   fetchImpl: FetchLike = fetch,
 ): Promise<TenantSnapshot> {
+  skuNames.clear()
   const snapshot: TenantSnapshot = {
     policies: [],
     groups: [],
@@ -175,7 +247,36 @@ export async function collectWithToken(
   }
 
   await readSurfaces(snapshot, token, fetchImpl)
+  attachKnownRows(snapshot)
   return snapshot
+}
+
+function text(value: unknown): string {
+  if (value == null) return ''
+  if (typeof value === 'boolean') return value ? 'ja' : 'nein'
+  if (typeof value === 'number') return String(value)
+  return String(value)
+}
+
+function attachKnownRows(snapshot: TenantSnapshot) {
+  const groups = snapshot.groups.slice(0, 200).map((group) => ({ name: group.displayName }))
+  if (groups.length) {
+    snapshot.inventory['entra.groups'] = {
+      count: snapshot.groups.length,
+      columns: [{ id: 'name', label: 'Gruppe' }],
+      rows: groups,
+      detail: snapshot.groups.length > groups.length ? `${groups.length} von ${snapshot.groups.length}` : undefined,
+    }
+  }
+  const policies = snapshot.policies.slice(0, 200).map((policy) => ({ name: policy.displayName, state: policy.state || '' }))
+  if (policies.length) {
+    snapshot.inventory['entra.conditionalAccess.policies'] = {
+      ...snapshot.inventory['entra.conditionalAccess.policies'],
+      count: snapshot.policies.length,
+      columns: [{ id: 'name', label: 'Policy' }, { id: 'state', label: 'Status' }],
+      rows: policies,
+    }
+  }
 }
 
 async function rememberList(snapshot: TenantSnapshot, id: string, token: string, path: string, fetchImpl: FetchLike) {
@@ -190,6 +291,21 @@ async function rememberList(snapshot: TenantSnapshot, id: string, token: string,
     if (id === 'admin.domains') {
       const names = rows.map((row) => row.id).filter((name): name is string => typeof name === 'string')
       if (names.length) note.detail = names.join(', ')
+      note.columns = [{ id: 'name', label: 'Domäne' }, { id: 'default', label: 'Standard' }]
+      note.rows = rows.map((row) => ({ name: text(row.id), default: row.isDefault === true ? 'ja' : 'nein' }))
+    }
+    if (id === 'admin.licenses') {
+      note.columns = [{ id: 'name', label: 'Lizenz' }, { id: 'used', label: 'Zugewiesen' }, { id: 'total', label: 'Verfügbar' }]
+      note.rows = rows.map((row) => {
+        const prepaid = row.prepaidUnits as { enabled?: number } | undefined
+        const name = text(row.skuPartNumber)
+        if (typeof row.skuId === 'string') skuNames.set(row.skuId, name)
+        return { name, used: text(row.consumedUnits), total: text(prepaid?.enabled) }
+      })
+    }
+    if (id === 'entra.activatedRoles' || id === 'entra.namedLocations' || id === 'intune.compliance' || id === 'intune.configuration' || id === 'purview.labels') {
+      note.columns = [{ id: 'name', label: 'Name' }]
+      note.rows = rows.map((row) => ({ name: text(row.displayName || row.name) })).filter((row) => row.name)
     }
     snapshot.inventory[id] = note
     snapshot.attempts[id] = { status: rows.length ? 'gelesen' : 'leer' }
@@ -248,6 +364,194 @@ async function readSurfaces(snapshot: TenantSnapshot, token: string, fetchImpl: 
     snapshot.attempts['entra.authenticationMethods'] = { status: 'gelesen' }
   } catch (error) {
     snapshot.attempts['entra.authenticationMethods'] = failure(error)
+  }
+
+  await readRecords(snapshot, token, fetchImpl)
+}
+
+const recordLimit = 200
+const skuNames = new Map<string, string>()
+
+async function readRecords(snapshot: TenantSnapshot, token: string, fetchImpl: FetchLike) {
+  const specs: Array<{
+    id: string
+    path: string
+    headers?: Record<string, string>
+    columns: { id: string; label: string }[]
+    map: (row: Record<string, unknown>) => Record<string, string>
+  }> = [
+    {
+      id: 'entra.users',
+      path: 'users?$select=displayName,userPrincipalName,userType,accountEnabled,assignedLicenses&$top=200',
+      columns: [
+        { id: 'name', label: 'Name' },
+        { id: 'upn', label: 'Anmeldung' },
+        { id: 'type', label: 'Typ' },
+        { id: 'enabled', label: 'Aktiv' },
+        { id: 'licenses', label: 'Lizenzen' },
+      ],
+      map: (row) => ({
+        name: text(row.displayName),
+        upn: text(row.userPrincipalName),
+        type: text(row.userType) || 'Member',
+        enabled: row.accountEnabled === false ? 'nein' : 'ja',
+        licenses: Array.isArray(row.assignedLicenses)
+          ? row.assignedLicenses.map((item) => skuNames.get(String((item as { skuId?: string }).skuId)) || '').filter(Boolean).join(', ')
+          : '',
+      }),
+    },
+    {
+      id: 'entra.guests',
+      path: "users?$filter=userType eq 'Guest'&$select=displayName,userPrincipalName,accountEnabled&$top=200",
+      headers: { ConsistencyLevel: 'eventual' },
+      columns: [
+        { id: 'name', label: 'Name' },
+        { id: 'upn', label: 'Anmeldung' },
+        { id: 'enabled', label: 'Aktiv' },
+      ],
+      map: (row) => ({
+        name: text(row.displayName),
+        upn: text(row.userPrincipalName),
+        enabled: row.accountEnabled === false ? 'nein' : 'ja',
+      }),
+    },
+    {
+      id: 'm365.contacts',
+      path: 'contacts?$select=displayName,mail&$top=200',
+      columns: [
+        { id: 'name', label: 'Name' },
+        { id: 'mail', label: 'E-Mail' },
+      ],
+      map: (row) => ({ name: text(row.displayName), mail: text(row.mail) }),
+    },
+    {
+      id: 'entra.devices',
+      path: 'devices?$select=displayName,operatingSystem,accountEnabled,trustType&$top=200',
+      columns: [
+        { id: 'name', label: 'Gerät' },
+        { id: 'os', label: 'System' },
+        { id: 'enabled', label: 'Aktiv' },
+        { id: 'trust', label: 'Vertrauen' },
+      ],
+      map: (row) => ({
+        name: text(row.displayName),
+        os: text(row.operatingSystem),
+        enabled: row.accountEnabled === false ? 'nein' : 'ja',
+        trust: text(row.trustType),
+      }),
+    },
+    {
+      id: 'entra.applications',
+      path: 'applications?$select=displayName,appId,signInAudience&$top=200',
+      columns: [
+        { id: 'name', label: 'App' },
+        { id: 'appId', label: 'App-Id' },
+        { id: 'audience', label: 'Zielgruppe' },
+      ],
+      map: (row) => ({ name: text(row.displayName), appId: text(row.appId), audience: text(row.signInAudience) }),
+    },
+    {
+      id: 'entra.servicePrincipals',
+      path: 'servicePrincipals?$select=displayName,appId,accountEnabled&$top=200',
+      columns: [
+        { id: 'name', label: 'Anwendung' },
+        { id: 'appId', label: 'App-Id' },
+        { id: 'enabled', label: 'Aktiv' },
+      ],
+      map: (row) => ({
+        name: text(row.displayName),
+        appId: text(row.appId),
+        enabled: row.accountEnabled === false ? 'nein' : 'ja',
+      }),
+    },
+    {
+      id: 'entra.riskyUsers',
+      path: 'identityProtection/riskyUsers?$select=userDisplayName,userPrincipalName,riskLevel,riskState&$top=200',
+      columns: [
+        { id: 'name', label: 'Benutzer' },
+        { id: 'upn', label: 'Anmeldung' },
+        { id: 'level', label: 'Risiko' },
+        { id: 'state', label: 'Status' },
+      ],
+      map: (row) => ({
+        name: text(row.userDisplayName),
+        upn: text(row.userPrincipalName),
+        level: text(row.riskLevel),
+        state: text(row.riskState),
+      }),
+    },
+    {
+      id: 'sharepoint.sites',
+      path: 'sites?$select=displayName,webUrl&$top=50',
+      columns: [
+        { id: 'name', label: 'Site' },
+        { id: 'url', label: 'Adresse' },
+      ],
+      map: (row) => ({ name: text(row.displayName || row.name), url: text(row.webUrl) }),
+    },
+    {
+      id: 'teams.teams',
+      path: "groups?$filter=resourceProvisioningOptions/Any(x:x eq 'Team')&$select=displayName,mail&$top=200",
+      headers: { ConsistencyLevel: 'eventual' },
+      columns: [
+        { id: 'name', label: 'Team' },
+        { id: 'mail', label: 'E-Mail' },
+      ],
+      map: (row) => ({ name: text(row.displayName), mail: text(row.mail) }),
+    },
+    {
+      id: 'intune.devices',
+      path: 'deviceManagement/managedDevices?$select=deviceName,operatingSystem,complianceState,userPrincipalName&$top=200',
+      columns: [
+        { id: 'name', label: 'Gerät' },
+        { id: 'os', label: 'System' },
+        { id: 'compliance', label: 'Compliance' },
+        { id: 'user', label: 'Benutzer' },
+      ],
+      map: (row) => ({
+        name: text(row.deviceName),
+        os: text(row.operatingSystem),
+        compliance: text(row.complianceState),
+        user: text(row.userPrincipalName),
+      }),
+    },
+  ]
+  for (const spec of specs) {
+    try {
+      const raw = await graphGetLimited<Record<string, unknown>>(token, spec.path, recordLimit, fetchImpl, spec.headers)
+      const rows = raw.map(spec.map).filter((row) => Object.values(row).some(Boolean))
+      const previous = snapshot.inventory[spec.id]
+      const total = previous?.count ?? rows.length
+      snapshot.inventory[spec.id] = {
+        ...previous,
+        count: total,
+        columns: spec.columns,
+        rows,
+        detail: total > rows.length ? `${rows.length} von ${total}` : previous?.detail,
+      }
+      snapshot.attempts[spec.id] = { status: total || rows.length ? 'gelesen' : 'leer' }
+    } catch (error) {
+      if (!snapshot.attempts[spec.id]) snapshot.attempts[spec.id] = failure(error)
+    }
+  }
+  const totals = [
+    ['entra.guests', "users/$count?$filter=userType eq 'Guest'"],
+    ['m365.contacts', 'contacts/$count'],
+  ] as const
+  for (const [id, path] of totals) {
+    try {
+      const count = await graphCount(token, path, fetchImpl)
+      const note = snapshot.inventory[id] || {}
+      const shown = note.rows?.length ?? 0
+      snapshot.inventory[id] = {
+        ...note,
+        count,
+        detail: shown && count > shown ? `${shown} von ${count}` : note.detail,
+      }
+      snapshot.attempts[id] = { status: count || shown ? 'gelesen' : 'leer' }
+    } catch (error) {
+      if (!snapshot.attempts[id]) snapshot.attempts[id] = failure(error)
+    }
   }
 }
 
