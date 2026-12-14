@@ -127,10 +127,41 @@ select, input, textarea { border: 1px solid var(--line); border-radius: 8px; pad
 .formgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; margin-top: 10px; }
 label.field { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font-weight: 600; font-size: 12px; }
 .pulldown { position: relative; }
-.pullhead { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 5px 10px; font: inherit; font-weight: 600; cursor: pointer; color: var(--ink); }
-.pullmenu { display: none; position: absolute; z-index: 25; top: 100%; left: 0; min-width: 220px; padding: 6px; margin-top: 6px; background: var(--card); border: 1px solid var(--av-orange); border-radius: 12px; box-shadow: 0 18px 44px rgba(31,31,31,.16); }
+.pullhead, .selectface {
+  display: inline-flex; align-items: center; justify-content: space-between; gap: 8px;
+  border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  font: inherit; font-weight: 600; cursor: pointer; text-align: left;
+}
+.pullhead { border-radius: 999px; padding: 5px 12px; }
+.pullhead.active, .pulldown.open > .pullhead, .pulldown.open > .selectface { border-color: var(--av-orange); background: #fff2e8; }
+.selectface { width: 100%; border-radius: 8px; padding: 7px 10px; font-weight: 500; }
+.selectface::after, .pullhead::after { content: ''; width: 0; height: 0; border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid var(--muted); flex: none; }
+.selectface:hover, .pullhead:hover, .selectface:focus, .pullhead:focus { border-color: var(--av-orange); outline: 2px solid color-mix(in srgb, var(--av-orange) 35%, transparent); }
+.pullmenu { display: none; position: absolute; z-index: 40; top: 100%; left: 0; min-width: 220px; padding: 6px; margin-top: 6px; background: var(--card); color: var(--ink); border: 1px solid var(--av-orange); border-radius: 12px; box-shadow: 0 18px 44px rgba(31,31,31,.16); }
 .settingspull .pullmenu, .langpull .pullmenu { left: auto; right: 0; }
 .pulldown.open > .pullmenu { display: block; }
+.pullmenu > button {
+  display: flex; align-items: center; width: 100%; text-align: left; font: inherit; font-size: 13.5px; font-weight: 500;
+  color: var(--ink); border: 0; background: transparent; border-radius: 8px; padding: 8px 10px; cursor: pointer;
+}
+.pullmenu > button:hover, .pullmenu > button.active { background: #fff2e8; }
+html[data-theme="dark"] .pullhead.active,
+html[data-theme="dark"] .pulldown.open > .pullhead,
+html[data-theme="dark"] .pulldown.open > .selectface,
+html[data-theme="dark"] .pullmenu > button:hover,
+html[data-theme="dark"] .pullmenu > button.active { background: #3A2A22; color: var(--ink); }
+.selectcombo > select.native { position: absolute; width: 1px; height: 1px; margin: 0; padding: 0; opacity: 0; pointer-events: none; border: 0; }
+.headconn .selectface { width: 240px; max-width: 28vw; }
+input[type="checkbox"] {
+  appearance: none; width: 14px; height: 14px; margin: 0; padding: 0; flex: none;
+  border: 1.5px solid var(--av-orange); border-radius: 3px; background: var(--card);
+  display: inline-grid; place-content: center; cursor: pointer;
+}
+input[type="checkbox"]:checked::after {
+  content: ''; width: 7px; height: 4px; border: 2px solid var(--av-orange); border-top: 0; border-right: 0;
+  transform: rotate(-45deg) translateY(-1px);
+}
+input[type="checkbox"]:disabled { border-color: var(--line); cursor: default; }
 .langbtn { display: flex; gap: 8px; align-items: center; }
 .langbtn.active { background: #FFF2E8; }
 .flag { width: 18px; height: 12px; border-radius: 2px; }
@@ -147,7 +178,7 @@ label.field { display: flex; flex-direction: column; gap: 4px; color: var(--mute
 .mxcolmenu { position: fixed; z-index: 80; width: 280px; max-height: min(440px, 60vh); overflow: auto; padding: 8px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 16px 40px rgba(0, 0, 0, .28); }
 .mxcolmenu label { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; padding: 3px 2px; font-size: 12.5px; font-weight: 500; color: var(--ink); cursor: pointer; }
 .mxcolmenu label b { margin-left: auto; font-weight: 600; color: var(--muted); }
-.mxcolmenu input { width: 14px; height: 14px; margin: 0; accent-color: var(--av-orange); }
+.mxcolmenu input[type="checkbox"] { width: 14px; height: 14px; }
 .mxcolmenu > button { display: block; width: 100%; margin-top: 4px; border: 0; background: #fff2e8; border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 12px; color: var(--ink); cursor: pointer; }
 .tablewrap { flex: 1; min-height: 0; border: 1px solid var(--line); border-radius: 10px; overflow: auto; background: var(--card); }
 table { width: 100%; border-collapse: collapse; font-size: 13px; color: var(--ink); background: var(--card); }
@@ -179,7 +210,7 @@ thead th button.on { color: var(--ink); }
 .colmenu { width: 260px; }
 .colvalues { max-height: 220px; overflow: auto; margin-top: 6px; border-top: 1px solid var(--line); padding-top: 4px; }
 .colvalues label { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 0; padding: 3px 2px; font-size: 12.5px; font-weight: 500; color: var(--ink); text-transform: none; letter-spacing: 0; cursor: pointer; }
-.colvalues input { width: 14px; height: 14px; margin: 0; accent-color: var(--av-orange); flex: none; }
+.colvalues input[type="checkbox"] { width: 14px; height: 14px; }
 .colvalues span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .colvalues b { margin-left: auto; font-weight: 600; color: var(--muted); }
 .colvalues .more { margin: 4px 2px; font-size: 11px; color: var(--muted); }

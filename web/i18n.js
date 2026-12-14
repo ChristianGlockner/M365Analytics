@@ -19,6 +19,7 @@ const en = {
   'Suche': 'Search',
   'Spalten': 'Columns',
   'Alle einblenden': 'Show all',
+  'Alle': 'All',
   'Filter': 'Filter',
   'Aufsteigend': 'Ascending',
   'Absteigend': 'Descending',

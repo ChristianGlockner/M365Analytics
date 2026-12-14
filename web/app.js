@@ -16,7 +16,7 @@ const shortName = {
   intune: 'Intune', purview: 'Purview', defender: 'Defender', powerplatform: 'Power Platform', m365apps: 'M365 Apps', azure: 'Azure',
 }
 
-const state = { portals: [], settings: null, findings: [], coverage: [], inventory: {}, policies: [], customers: [], scanned: false, portalId: null, page: 'home' }
+const state = { portals: [], settings: null, findings: [], coverage: [], inventory: {}, policies: [], customers: [], scanned: false, portalId: null, bladeId: null, page: 'home' }
 
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
@@ -97,11 +97,16 @@ function renderPortal() {
   document.querySelector('#pageHint').textContent = portal.host
   document.querySelector('#portalNote').textContent = portal.note || ''
   document.querySelector('#modbar').hidden = false
-  document.querySelector('#modbar').innerHTML = portal.areas.map((area) => `
-    <div class="pulldown"><button class="pullhead" type="button">${esc(area.name)}</button>
-      <div class="pullmenu">${area.blades.map((blade) => `<button class="navitem" type="button" data-blade="${blade.id}">${esc(blade.name)}</button>`).join('')}</div>
-    </div>`).join('')
-  const rows = bladesOf(portal).map((blade) => {
+  document.querySelector('#modbar').innerHTML = portal.areas.map((area) => {
+    const chosen = area.blades.find((blade) => blade.id === state.bladeId)
+    return `<div class="pulldown"><button class="pullhead${chosen ? ' active' : ''}" type="button">${esc(chosen ? chosen.name : area.name)}</button>
+      <div class="pullmenu">
+        <button type="button" data-blade="" data-area="${esc(area.name)}" class="${chosen ? '' : 'active'}">${esc(t('Alle'))}</button>
+        ${area.blades.map((blade) => `<button type="button" data-blade="${blade.id}" class="${blade.id === state.bladeId ? 'active' : ''}">${esc(blade.name)}</button>`).join('')}
+      </div>
+    </div>`
+  }).join('')
+  const rows = bladesOf(portal).filter((blade) => !state.bladeId || blade.id === state.bladeId).map((blade) => {
     const note = state.inventory[blade.resourceId] || {}
     return { id: blade.id, name: blade.name, area: portal.areas.find((area) => area.blades.includes(blade))?.name || '', status: statusOf(blade.resourceId).label, detail: [note.count != null ? String(note.count) : '', note.detail || ''].filter(Boolean).join(' · ') }
   })
@@ -151,7 +156,44 @@ function renderFlow() {
     drawFlow(board, policy)
   }
   pick.querySelector('select').addEventListener('change', draw)
+  dressSelect(pick.querySelector('select'))
   draw()
+}
+
+function dressSelect(select) {
+  if (!select) return
+  let wrap = select.closest('.selectcombo')
+  if (!wrap) {
+    wrap = document.createElement('div')
+    wrap.className = 'pulldown selectcombo'
+    select.replaceWith(wrap)
+    wrap.append(select)
+    select.classList.add('native')
+    const face = document.createElement('button')
+    face.type = 'button'
+    face.className = 'selectface'
+    const menu = document.createElement('div')
+    menu.className = 'pullmenu'
+    wrap.append(face, menu)
+  }
+  const face = wrap.querySelector('.selectface')
+  const menu = wrap.querySelector('.pullmenu')
+  const current = select.selectedOptions[0]
+  face.textContent = current ? current.textContent : '—'
+  menu.replaceChildren()
+  for (const option of select.options) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = option.selected ? 'active' : ''
+    button.textContent = option.textContent
+    button.addEventListener('click', () => {
+      select.value = option.value
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+      dressSelect(select)
+      wrap.classList.remove('open')
+    })
+    menu.append(button)
+  }
 }
 
 function renderStandards() {
@@ -324,6 +366,7 @@ async function loadConnections() {
   }))
   const select = document.querySelector('#connection')
   select.innerHTML = lists.flat().map((connection) => `<option value="${connection.id}">${esc(connection.customerName)} · ${esc(connection.label)}</option>`).join('')
+  dressSelect(select)
   if (select.value) {
     const scans = await getJson(`/api/connections/${select.value}/scans`)
     if (scans[0]) await openScan(scans[0].id)
@@ -336,18 +379,23 @@ document.body.addEventListener('click', (event) => {
     head.parentElement.classList.toggle('open')
     return
   }
-  const menuButton = event.target.closest('#settingsMenu > .bellbtn, #langMenu > .bellbtn')
+  const menuButton = event.target.closest('.pulldown > .bellbtn, .pulldown > .pullhead, .pulldown > .selectface')
   if (menuButton) {
     const menu = menuButton.parentElement
     const open = menu.classList.contains('open')
-    document.querySelector('#settingsMenu').classList.remove('open')
-    document.querySelector('#langMenu').classList.remove('open')
+    document.querySelectorAll('.pulldown.open').forEach((item) => item.classList.remove('open'))
     menu.classList.toggle('open', !open)
     return
   }
+  const blade = event.target.closest('[data-blade]')
+  if (blade) {
+    state.bladeId = blade.dataset.blade || null
+    document.querySelectorAll('.pulldown.open').forEach((item) => item.classList.remove('open'))
+    renderPortal()
+    return
+  }
   if (!event.target.closest('.pulldown')) {
-    document.querySelector('#settingsMenu').classList.remove('open')
-    document.querySelector('#langMenu').classList.remove('open')
+    document.querySelectorAll('.pulldown.open').forEach((item) => item.classList.remove('open'))
   }
   const lang = event.target.closest('[data-lang]')
   if (lang) {
@@ -357,6 +405,7 @@ document.body.addEventListener('click', (event) => {
   const portal = event.target.closest('[data-portal]')
   if (portal) {
     state.portalId = portal.dataset.portal
+    state.bladeId = null
     show('portal')
     renderPortal()
     return
