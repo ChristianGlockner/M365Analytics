@@ -1,5 +1,5 @@
 import { getLang, onLang, setLang, t } from './i18n.js'
-import { applyBrand, drawFlow, mountTable, openModal, setTheme } from './standard.js'
+import { applyBrand, drawFlow, mountTable, openDrawer, openModal, setTheme } from './standard.js'
 
 const titles = {
   home: ['Admin-Portal', 'Alle Microsoft-365-Portale in einer Oberfläche.'],
@@ -161,15 +161,15 @@ function openRecord(listName, total, rows, start, resourceId) {
   let index = start
   const body = document.createElement('div')
   body.className = 'recordcard'
-  const modal = openModal(listName, body, [])
-  modal.querySelector('.actions')?.remove()
+  const shown = total && total !== rows.length ? `${rows.length} von ${total}` : String(rows.length)
+  const drawer = openDrawer(listName, shown, body)
   async function draw() {
     const row = rows[index]
     await enrichRecord(row, resourceId)
     const name = row.name || row.upn || '—'
-    const chips = ['type', 'enabled', 'department', 'office', 'title'].filter((key) => row[key]).map((key) => `<span>${esc(factLabels[key] || key)}: ${esc(row[key])}</span>`).join('')
+    const chips = ['department', 'office', 'title', 'type', 'enabled'].filter((key) => row[key]).map((key) => `<span><b>${esc(factLabels[key] || key)}</b>${esc(row[key])}</span>`).join('')
     const facts = Object.keys(factLabels).filter((key) => row[key] && key !== 'name')
-    body.innerHTML = `<div class="recordhead"><div class="avatar">${esc(initials(name).toUpperCase() || '—')}</div><div><h4></h4><p></p><div class="chips">${chips}</div></div><div class="recordnav"><button class="btn tiny" type="button" data-step="-1">${t('Vorheriger')}</button><button class="btn tiny" type="button" data-step="1">${t('Nächster')}</button></div></div><h5>${t('Stammdaten')}</h5><dl class="facts"></dl><p class="hint"></p>`
+    body.innerHTML = `<div class="recordstage"><button class="stepbtn" type="button" data-step="-1" aria-label="${t('Vorheriger')}">‹</button><article class="personcard"><div class="avatar">${esc(initials(name).toUpperCase() || '—')}</div><div><h4></h4><p></p><div class="chips">${chips}</div></div></article><button class="stepbtn" type="button" data-step="1" aria-label="${t('Nächster')}">›</button></div><h5>${t('Stammdaten')}</h5><dl class="facts"></dl><p class="hint"></p>`
     body.querySelector('h4').textContent = name
     body.querySelector('p').textContent = row.upn || row.mail || ''
     const list = body.querySelector('.facts')
@@ -180,7 +180,7 @@ function openRecord(listName, total, rows, start, resourceId) {
       value.textContent = formatFact(key, row[key])
       list.append(term, value)
     }
-    body.querySelector('.hint').textContent = `${index + 1} / ${rows.length}${total && total !== rows.length ? ` · ${total}` : ''}`
+    body.querySelector('.hint').textContent = `${index + 1} / ${rows.length}`
     body.querySelectorAll('[data-step]').forEach((button) => {
       button.addEventListener('click', () => {
         index = (index + Number(button.dataset.step) + rows.length) % rows.length
@@ -189,7 +189,7 @@ function openRecord(listName, total, rows, start, resourceId) {
     })
   }
   draw()
-  return modal
+  return drawer
 }
 
 function renderPortal() {

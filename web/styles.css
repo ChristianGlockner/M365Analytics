@@ -242,17 +242,38 @@ thead th button.on { color: var(--ink); }
 tbody td { padding: 8px 12px; border-top: 1px solid var(--line); vertical-align: top; color: var(--ink); overflow-wrap: anywhere; }
 tbody tr:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 tbody tr.pick { cursor: pointer; }
-.recordhead { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 14px; }
+.drawer { position: fixed; inset: 0; z-index: 80; display: flex; justify-content: flex-end; }
+.drawerscrim { position: absolute; inset: 0; border: 0; padding: 0; background: rgba(31, 31, 31, .35); cursor: pointer; }
+.drawersheet {
+  position: relative; width: min(640px, 100%); height: 100%;
+  background: var(--bg); color: var(--ink); border-left: 1px solid var(--av-orange);
+  box-shadow: -16px 0 40px rgba(0, 0, 0, .16);
+  display: flex; flex-direction: column; padding: 16px 18px;
+  animation: drawerslide .22s ease;
+}
+.drawerbody { min-height: 0; overflow: auto; padding-right: 4px; }
+.recordstage { display: flex; align-items: center; gap: 8px; }
+.stepbtn {
+  width: 32px; height: 48px; flex: none; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--card); color: var(--ink); font-size: 22px; line-height: 1; cursor: pointer;
+}
+.stepbtn:hover { border-color: var(--av-orange); color: var(--av-orange); }
+.personcard {
+  flex: 1; min-width: 0; display: flex; gap: 14px; align-items: flex-start;
+  background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px;
+}
 .avatar { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--av-orange) 16%, var(--card)); color: var(--av-orange); font-size: 20px; font-weight: 700; flex: none; }
-.recordhead h4 { margin: 0; font-size: 18px; }
-.recordhead p { margin: 2px 0 8px; color: var(--muted); }
-.chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.chips span { border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; font-size: 12px; background: var(--bg); }
-.recordnav { margin-left: auto; display: flex; gap: 6px; }
-.facts { display: grid; grid-template-columns: 180px 1fr; gap: 6px 12px; margin: 0; }
+.personcard h4 { margin: 0; font-size: 18px; }
+.personcard p { margin: 2px 0 8px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.chips span { display: flex; flex-direction: column; gap: 1px; font-size: 12.5px; }
+.chips b { font-weight: 600; color: var(--muted); font-size: 11px; }
+.facts { display: grid; grid-template-columns: 160px 1fr; gap: 8px 12px; margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; }
-.recordcard h5 { margin: 14px 0 8px; font-size: 13px; }
+.recordcard h5 { margin: 16px 0 8px; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .drawersheet { animation: none; } }
+@keyframes drawerslide { from { transform: translateX(100%); } to { transform: translateX(0); } }
 td.empty { color: var(--muted); text-align: center; padding: 18px; }
 .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: var(--bg); border: 1px solid var(--line); color: var(--ink); }
 .badge.ok { background: color-mix(in srgb, var(--ok) 16%, var(--card)); border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); color: var(--ok); }

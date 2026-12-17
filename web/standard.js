@@ -31,6 +31,30 @@ export function setTheme(theme) {
   return next
 }
 
+export function openDrawer(title, subtitle, body) {
+  document.querySelector('#drawer')?.remove()
+  const drawer = document.createElement('div')
+  drawer.id = 'drawer'
+  drawer.className = 'drawer'
+  drawer.innerHTML = `<button class="drawerscrim" type="button" data-close aria-label="${t('Schließen')}"></button>
+    <aside class="drawersheet" role="dialog" aria-modal="true">
+      <div class="wifdiaghead"><div><h3></h3><p class="hint"></p></div><button class="btn tiny" type="button" data-close>${t('Schließen')}</button></div>
+      <div class="drawerbody"></div>
+    </aside>`
+  drawer.querySelector('h3').textContent = title
+  drawer.querySelector('.hint').textContent = subtitle || ''
+  drawer.querySelector('.drawerbody').append(body)
+  const close = () => {
+    document.removeEventListener('keydown', onKey)
+    drawer.remove()
+  }
+  const onKey = (event) => { if (event.key === 'Escape') close() }
+  drawer.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', close))
+  document.addEventListener('keydown', onKey)
+  document.body.append(drawer)
+  return drawer
+}
+
 export function openModal(title, body, actions) {
   const existing = document.querySelector('#modal')
   existing?.remove()
