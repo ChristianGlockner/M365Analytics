@@ -125,6 +125,73 @@ function renderHome() {
   }).join('')
 }
 
+const factLabels = {
+  name: 'Anzeigename', upn: 'Anmeldename', type: 'Benutzertyp', enabled: 'Aktiv', licenses: 'Lizenzen',
+  id: 'Objekt-Id', department: 'Abteilung', title: 'Position', office: 'Standort', company: 'Firma',
+  domain: 'Domäne', created: 'Angelegt', memberOf: 'Mitglied von', ownerOf: 'Besitzer von',
+  mail: 'E-Mail', state: 'Status', os: 'System', trust: 'Vertrauen', appId: 'App-Id', audience: 'Zielgruppe',
+  used: 'Zugewiesen', total: 'Verfügbar', default: 'Standard', compliance: 'Compliance', user: 'Benutzer',
+  level: 'Risiko', url: 'Adresse',
+}
+
+function initials(name) {
+  const parts = String(name || '').split(/\s+/).filter(Boolean)
+  return (parts[0]?.[0] || '') + (parts[1]?.[0] || '')
+}
+
+function formatFact(key, value) {
+  if (key !== 'created' || !value) return value || '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleString(getLang() === 'en' ? 'en-GB' : 'de-AT', { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+async function enrichRecord(row, resourceId) {
+  if (!row?.id || row.memberOf || !/users|guests/.test(resourceId)) return row
+  const connectionId = document.querySelector('#connection').value
+  if (!connectionId) return row
+  try {
+    const extra = await getJson(`/api/connections/${connectionId}/users/${row.id}`)
+    Object.assign(row, extra)
+  } catch { /* the card still shows the fields from the list */ }
+  return row
+}
+
+function openRecord(listName, total, rows, start, resourceId) {
+  let index = start
+  const body = document.createElement('div')
+  body.className = 'recordcard'
+  const modal = openModal(listName, body, [])
+  modal.querySelector('.actions')?.remove()
+  async function draw() {
+    const row = rows[index]
+    await enrichRecord(row, resourceId)
+    const name = row.name || row.upn || '—'
+    const chips = ['type', 'enabled', 'department', 'office', 'title'].filter((key) => row[key]).map((key) => `<span>${esc(factLabels[key] || key)}: ${esc(row[key])}</span>`).join('')
+    const facts = Object.keys(factLabels).filter((key) => row[key] && key !== 'name')
+    body.innerHTML = `<div class="recordhead"><div class="avatar">${esc(initials(name).toUpperCase() || '—')}</div><div><h4></h4><p></p><div class="chips">${chips}</div></div><div class="recordnav"><button class="btn tiny" type="button" data-step="-1">${t('Vorheriger')}</button><button class="btn tiny" type="button" data-step="1">${t('Nächster')}</button></div></div><h5>${t('Stammdaten')}</h5><dl class="facts"></dl><p class="hint"></p>`
+    body.querySelector('h4').textContent = name
+    body.querySelector('p').textContent = row.upn || row.mail || ''
+    const list = body.querySelector('.facts')
+    for (const key of facts) {
+      const term = document.createElement('dt')
+      term.textContent = factLabels[key]
+      const value = document.createElement('dd')
+      value.textContent = formatFact(key, row[key])
+      list.append(term, value)
+    }
+    body.querySelector('.hint').textContent = `${index + 1} / ${rows.length}${total && total !== rows.length ? ` · ${total}` : ''}`
+    body.querySelectorAll('[data-step]').forEach((button) => {
+      button.addEventListener('click', () => {
+        index = (index + Number(button.dataset.step) + rows.length) % rows.length
+        draw()
+      })
+    })
+  }
+  draw()
+  return modal
+}
+
 function renderPortal() {
   const portal = state.portals.find((item) => item.id === state.portalId)
   if (!portal) return
@@ -168,6 +235,7 @@ function renderPortal() {
         width: index === 0 ? 240 : 180,
         text: (row) => row[column.id] || '',
       })),
+      onOpen: (_row, index, visible) => openRecord(chosenBlade.name, chosenNote.count, visible, index, chosenBlade.resourceId),
     })
     return
   }

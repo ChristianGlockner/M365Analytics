@@ -368,6 +368,10 @@ export function mountTable(container, options) {
         else td.textContent = value ?? ''
         tr.append(td)
       }
+      if (options.onOpen) {
+        tr.classList.add('pick')
+        tr.addEventListener('click', () => options.onOpen(row, rows.indexOf(row), rows))
+      }
       body.append(tr)
     }
   }

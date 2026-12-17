@@ -38,6 +38,8 @@ test('fixture scan is reachable from the API and the secret is not returned', as
   const users = scan.body.summary.inventory['entra.users']
   assert.equal(users.rows[0].name, 'Anna Berger')
   assert.equal(users.rows[0].licenses, 'Microsoft 365 E5')
+  assert.equal(users.rows[0].department, 'IT')
+  assert.match(users.rows[0].memberOf, /Break-glass/)
   assert.ok(scan.body.summary.inventory['admin.licenses'].rows.length >= 3)
   assert.ok(scan.body.summary.fail >= 2)
   const findings = await api(`/api/scans/${scan.body.id}/findings`)

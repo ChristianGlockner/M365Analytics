@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { acquireToken, graphGetAll, mapAppRoles } from '../src/graph.ts'
+import { describeUser } from '../src/directory.ts'
 import { collectWithToken } from '../src/collect.ts'
 import { readJson } from '../src/json.ts'
 import { permissionCatalogPath } from '../src/paths.ts'
@@ -32,6 +33,29 @@ test('client credentials token and paged graph reads', async () => {
   const policies = await graphGetAll<{ displayName: string }>(token, 'identity/conditionalAccess/policies', fetchImpl)
   assert.deepEqual(policies.map((policy) => policy.displayName), ['one', 'two'])
   await assert.rejects(() => graphGetAll(token, 'groups', fetchImpl), /nein/)
+})
+
+test('a selected user card reads identity and memberships', async () => {
+  const fetchImpl: typeof fetch = async (input) => {
+    const url = String(input)
+    if (url.includes('/memberOf')) return new Response(JSON.stringify({ value: [{ displayName: 'IT-Admins' }] }), { status: 200 })
+    if (url.includes('/ownedObjects')) return new Response(JSON.stringify({ value: [] }), { status: 200 })
+    return new Response(JSON.stringify({
+      displayName: 'Anna Berger',
+      userPrincipalName: 'anna.berger@beispiel.de',
+      id: '11111111-1111-4111-8111-111111111111',
+      userType: 'Member',
+      accountEnabled: true,
+      department: 'IT',
+      jobTitle: 'Administratorin',
+      officeLocation: 'Wien',
+    }), { status: 200 })
+  }
+  const card = await describeUser('token', '11111111-1111-4111-8111-111111111111', fetchImpl)
+  assert.equal(card.name, 'Anna Berger')
+  assert.equal(card.department, 'IT')
+  assert.equal(card.memberOf, 'IT-Admins')
+  assert.equal(card.ownerOf, '—')
 })
 
 test('app role assignments map back to catalog values', async () => {

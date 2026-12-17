@@ -4,6 +4,7 @@ import { extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beginAdminLogin, takeAdminLogin } from './auth.ts'
 import { acquireToken, acquireTokenWithCertificate } from './graph.ts'
+import { describeUser } from './directory.ts'
 import { createApplication } from './provision.ts'
 import { compareFindingSets } from './evaluate.ts'
 import { loadCatalogs, runScan } from './scan.ts'
@@ -280,6 +281,21 @@ async function handleApi(
       const created = insertConnection(db, owner, { customerId: connectionList[1], label, tenantId, clientId, clientSecret, certificatePem, privateKeyPem })
       if (!created) return send(res, 404, { error: 'Mandant nicht gefunden' })
       send(res, 201, created)
+      return
+    }
+    const userCard = path.match(/^\/api\/connections\/([^/]+)\/users\/([^/]+)$/)
+    if (userCard && req.method === 'GET') {
+      const connection = getConnection(db, userCard[1], owner)
+      if (!connection) return send(res, 404, { error: 'Verbindung nicht gefunden' })
+      const userId = decodeURIComponent(userCard[2])
+      if (!GUID.test(userId)) return send(res, 400, { error: 'Benutzer-Id fehlt' })
+      const token = connection.accessToken
+        || (connection.clientSecret ? await acquireToken(connection.tenantId || '', connection.clientId || '', connection.clientSecret) : '')
+        || (connection.certificatePem && connection.privateKeyPem
+          ? await acquireTokenWithCertificate(connection.tenantId || '', connection.clientId || '', connection.certificatePem, connection.privateKeyPem)
+          : '')
+      if (!token) return send(res, 400, { error: 'Keine Anmeldung für die Benutzerkarte.' })
+      send(res, 200, await describeUser(token, userId))
       return
     }
     const scanCreate = path.match(/^\/api\/connections\/([^/]+)\/scans$/)

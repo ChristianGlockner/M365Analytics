@@ -85,10 +85,10 @@ export function fixtureSnapshot(files: BaselineFile[], catalog: PermissionCatalo
           { id: 'licenses', label: 'Lizenzen' },
         ],
         rows: [
-          { name: 'Anna Berger', upn: 'anna.berger@beispiel.de', type: 'Member', enabled: 'ja', licenses: 'Microsoft 365 E5' },
-          { name: 'Jonas Keller', upn: 'jonas.keller@beispiel.de', type: 'Member', enabled: 'ja', licenses: 'Microsoft 365 E3' },
-          { name: 'Lea Hofmann', upn: 'lea.hofmann@beispiel.de', type: 'Member', enabled: 'nein', licenses: '' },
-          { name: 'Dienst Backup', upn: 'backup@beispiel.de', type: 'Member', enabled: 'ja', licenses: '' },
+          { name: 'Anna Berger', upn: 'anna.berger@beispiel.de', type: 'Member', enabled: 'ja', licenses: 'Microsoft 365 E5', id: '11111111-1111-4111-8111-111111111111', department: 'IT', title: 'Administratorin', office: 'Wien', company: 'Beispieltenant', domain: 'beispiel.de', created: '2024-03-12T08:15:00Z', memberOf: 'Break-glass, IT-Admins', ownerOf: 'IT-Admins' },
+          { name: 'Jonas Keller', upn: 'jonas.keller@beispiel.de', type: 'Member', enabled: 'ja', licenses: 'Microsoft 365 E3', id: '22222222-2222-4222-8222-222222222222', department: 'Vertrieb', title: 'Sachbearbeiter', office: 'Linz', company: 'Beispieltenant', domain: 'beispiel.de', created: '2023-11-02T09:00:00Z', memberOf: 'Vertrieb', ownerOf: '—' },
+          { name: 'Lea Hofmann', upn: 'lea.hofmann@beispiel.de', type: 'Member', enabled: 'nein', licenses: '', id: '33333333-3333-4333-8333-333333333333', department: 'Personal', title: 'Assistenz', office: 'Wien', company: 'Beispieltenant', domain: 'beispiel.de', created: '2022-06-18T07:40:00Z', memberOf: '—', ownerOf: '—' },
+          { name: 'Dienst Backup', upn: 'backup@beispiel.de', type: 'Member', enabled: 'ja', licenses: '', id: '44444444-4444-4444-8444-444444444444', department: '', title: 'Dienstkonto', office: '', company: 'Beispieltenant', domain: 'beispiel.de', created: '2021-01-08T06:00:00Z', memberOf: 'Break-glass', ownerOf: '—' },
         ],
       },
       'entra.guests': {
@@ -382,7 +382,7 @@ async function readRecords(snapshot: TenantSnapshot, token: string, fetchImpl: F
   }> = [
     {
       id: 'entra.users',
-      path: 'users?$select=displayName,userPrincipalName,userType,accountEnabled,assignedLicenses&$top=200',
+      path: 'users?$select=id,displayName,userPrincipalName,userType,accountEnabled,assignedLicenses,department,jobTitle,officeLocation,companyName,createdDateTime&$top=200',
       columns: [
         { id: 'name', label: 'Name' },
         { id: 'upn', label: 'Anmeldung' },
@@ -398,11 +398,18 @@ async function readRecords(snapshot: TenantSnapshot, token: string, fetchImpl: F
         licenses: Array.isArray(row.assignedLicenses)
           ? row.assignedLicenses.map((item) => skuNames.get(String((item as { skuId?: string }).skuId)) || '').filter(Boolean).join(', ')
           : '',
+        id: text(row.id),
+        department: text(row.department),
+        title: text(row.jobTitle),
+        office: text(row.officeLocation),
+        company: text(row.companyName),
+        created: text(row.createdDateTime),
+        domain: text(row.userPrincipalName).includes('@') ? text(row.userPrincipalName).split('@')[1] : '',
       }),
     },
     {
       id: 'entra.guests',
-      path: "users?$filter=userType eq 'Guest'&$select=displayName,userPrincipalName,accountEnabled&$top=200",
+      path: "users?$filter=userType eq 'Guest'&$select=id,displayName,userPrincipalName,accountEnabled,department,jobTitle,officeLocation,createdDateTime&$top=200",
       headers: { ConsistencyLevel: 'eventual' },
       columns: [
         { id: 'name', label: 'Name' },
@@ -413,6 +420,13 @@ async function readRecords(snapshot: TenantSnapshot, token: string, fetchImpl: F
         name: text(row.displayName),
         upn: text(row.userPrincipalName),
         enabled: row.accountEnabled === false ? 'nein' : 'ja',
+        id: text(row.id),
+        department: text(row.department),
+        title: text(row.jobTitle),
+        office: text(row.officeLocation),
+        created: text(row.createdDateTime),
+        domain: text(row.userPrincipalName).includes('@') ? text(row.userPrincipalName).split('@')[1] : '',
+        type: 'Guest',
       }),
     },
     {
