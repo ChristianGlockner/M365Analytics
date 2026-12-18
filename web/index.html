@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>M365 Analytics</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <svg width="0" height="0" hidden>
+      <symbol id="ic-home" viewBox="0 0 24 24"><path fill="currentColor" d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1v-9.5Z"/></symbol>
+      <symbol id="ic-chevron" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M9 6l6 6-6 6"/></symbol>
+      <symbol id="ic-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol>
+      <symbol id="ic-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+      <symbol id="ic-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+      <symbol id="ic-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+      <symbol id="ic-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16.5 20 20.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    </svg>
+    <div class="shell">
+      <aside class="side">
+        <div class="brand">
+          <img class="logo" id="brandLogo" alt="" hidden />
+          <strong id="brandTitle">M365 Analytics</strong>
+          <span id="brandSub">Admin-Portal</span>
+        </div>
+        <nav class="nav">
+          <div class="navgroup">
+            <button class="navitem solo active" type="button" data-page="home"><svg class="ic"><use href="#ic-home"></use></svg><span data-i18n="Startseite">Startseite</span></button>
+          </div>
+          <div class="navgroup open">
+            <button class="navhead" type="button"><span data-i18n="Portale">Portale</span><svg class="ic chev"><use href="#ic-chevron"></use></svg></button>
+            <div class="navsub" id="portalNav"></div>
+          </div>
+          <div class="navlabel" data-i18n="Prüfung">Prüfung</div>
+          <button class="navitem solo" type="button" data-page="flow"><span data-i18n="Policy Flow">Policy Flow</span></button>
+          <button class="navitem solo" type="button" data-page="cis"><span data-i18n="CIS Microsoft 365">CIS Microsoft 365</span></button>
+          <button class="navitem solo" type="button" data-page="personal"><span data-i18n="Persönliche CA-Baseline">Persönliche CA-Baseline</span></button>
+          <button class="navitem solo" type="button" data-page="archive"><span data-i18n="Archiv">Archiv</span></button>
+          <button class="navitem solo" type="button" data-page="changes"><span data-i18n="Änderungen">Änderungen</span></button>
+          <button class="navitem solo" type="button" data-page="audit"><span data-i18n="Protokoll">Protokoll</span></button>
+        </nav>
+        <div class="sidefoot"><div class="conn"><span class="dot"></span><span data-i18n="Lokal, nur Lesen">Lokal, nur Lesen</span></div></div>
+      </aside>
+      <div class="main">
+        <header class="head">
+          <div class="headtext">
+            <h1 id="pageTitle">Admin-Portal</h1>
+            <p id="pageHint">Alle Microsoft-365-Portale in einer Oberfläche.</p>
+          </div>
+          <div class="headtools">
+            <label class="headconn"><span data-i18n="Verbindung">Verbindung</span><select id="connection"></select></label>
+            <button id="scan" class="btn primary" type="button" data-i18n="Prüfen">Prüfen</button>
+            <span id="runstate" class="hint"></span>
+            <div class="pulldown settingspull" id="settingsMenu">
+              <button class="bellbtn" type="button" title="Zentrale Einstellungen" aria-label="Zentrale Einstellungen"><svg class="ic" viewBox="0 0 24 24"><use href="#ic-settings"></use></svg></button>
+              <div class="pullmenu">
+                <button class="navitem" type="button" data-page="access" data-i18n="Zugang">Zugang</button>
+                <button class="navitem" type="button" data-page="standards" data-i18n="Standards">Standards</button>
+                <button class="navitem" type="button" data-page="brand" data-i18n="Farben und Logo">Farben und Logo</button>
+              </div>
+            </div>
+            <button class="bellbtn" id="themeBtn" type="button" title="Dunkel" aria-label="Dunkel"><svg class="ic theme-moon" viewBox="0 0 24 24"><use href="#ic-moon"></use></svg><svg class="ic theme-sun" viewBox="0 0 24 24"><use href="#ic-sun"></use></svg></button>
+            <div class="pulldown langpull" id="langMenu">
+              <button class="bellbtn" type="button" title="Sprache" aria-label="Sprache"><svg class="ic" viewBox="0 0 24 24"><use href="#ic-globe"></use></svg></button>
+              <div class="pullmenu">
+                <button class="navitem langbtn" type="button" data-lang="de"><svg class="flag" viewBox="0 0 18 12"><rect width="18" height="4" fill="#000"/><rect y="4" width="18" height="4" fill="#DD0000"/><rect y="8" width="18" height="4" fill="#FFCE00"/></svg><span>DE</span></button>
+                <button class="navitem langbtn" type="button" data-lang="en"><svg class="flag" viewBox="0 0 60 30"><rect width="60" height="30" fill="#012169"/><path d="M0 0 L60 30 M60 0 L0 30" stroke="#fff" stroke-width="8"/><path d="M30 0 V30 M0 15 H60" stroke="#C8102E" stroke-width="8"/></svg><span>EN</span></button>
+              </div>
+            </div>
+          </div>
+        </header>
+        <div class="accent"></div>
+        <nav class="modbar" id="modbar" hidden></nav>
+        <main class="wrap">
+          <section class="page active" id="page-home">
+            <div class="hero">
+              <div class="heroglow"></div>
+              <div class="herotext">
+                <span class="eyebrow">Microsoft 365</span>
+                <h2 data-i18n="Ein Admin-Portal über die Portale von Microsoft 365.">Ein Admin-Portal über die Portale von Microsoft 365.</h2>
+              </div>
+              <div class="herostats" id="homeStats"></div>
+            </div>
+            <div class="dash" id="homeDash"></div>
+            <div class="features" id="portalCards"></div>
+          </section>
+          <section class="page" id="page-portal"><p class="hint" id="portalNote"></p><div id="portalDash"></div><div id="portalBody"></div></section>
+          <section class="page" id="page-flow"><div id="flowPick" class="actions"></div><div id="flowBoard"></div></section>
+          <section class="page" id="page-cis"><div id="cisTable"></div></section>
+          <section class="page" id="page-personal"><div id="personalTable"></div></section>
+          <section class="page" id="page-access"><div class="panel" id="accessPanel"></div><div id="accessRights"></div></section>
+          <section class="page" id="page-standards"><div id="standardsTable"></div></section>
+          <section class="page" id="page-brand"><div class="panel" id="brandPanel"></div></section>
+          <section class="page" id="page-archive"><div id="archiveTable"></div></section>
+          <section class="page" id="page-changes"><div id="changesTable"></div></section>
+          <section class="page" id="page-audit"><div id="auditTable"></div></section>
+        </main>
+      </div>
+    </div>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>
