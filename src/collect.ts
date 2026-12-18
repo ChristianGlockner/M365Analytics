@@ -20,7 +20,11 @@ function failure(error: unknown): { status: CoverageStatus; detail: string } {
 }
 
 export function fixtureSnapshot(files: BaselineFile[], catalog: PermissionCatalog): TenantSnapshot {
-  const groups = [{ id: '11111111-1111-1111-1111-111111111111', displayName: 'Break-glass' }]
+  const groups = [
+    { id: '11111111-1111-1111-1111-111111111111', displayName: 'Break-glass' },
+    { id: '55555555-5555-4555-8555-555555555555', displayName: 'IT-Admins' },
+    { id: '66666666-6666-4666-8666-666666666666', displayName: 'Vertrieb' },
+  ]
   const policies = materializePolicies(files, groups).filter((policy) => policy.displayName !== 'CA002-Global-IdentityProtection-AnyApp-AnyPlatform-Block-LegacyAuthentication')
   const ca000 = policies.find((policy) => policy.displayName === 'CA000-Global-IdentityProtection-AnyApp-AnyPlatform-MFA')
   if (ca000) ca000.state = 'enabledForReportingButNotEnforced'
@@ -65,6 +69,14 @@ export function fixtureSnapshot(files: BaselineFile[], catalog: PermissionCatalo
       'intune.configuration': { status: read },
       'purview.labels': { status: read },
       'defender.secureScore': { status: read },
+      'powerplatform.environments': { status: read },
+      'powerplatform.dlp': { status: read },
+      'powerplatform.apps': { status: read },
+      'powerplatform.flows': { status: read },
+      'powerplatform.pages': { status: read },
+      'powerplatform.copilot': { status: read },
+      'powerplatform.capacity': { status: read },
+      'powerplatform.settings': { status: read },
     },
     inventory: {
       'entra.organization': { detail: 'Beispieltenant' },
@@ -115,7 +127,12 @@ export function fixtureSnapshot(files: BaselineFile[], catalog: PermissionCatalo
           { name: 'Partnerdesk', mail: 'partner@contoso.com' },
         ],
       },
-      'entra.activatedRoles': { count: 18 },
+      'entra.activatedRoles': {
+        count: 18,
+        detail: '1 von 18',
+        columns: [{ id: 'name', label: 'Name' }],
+        rows: [{ id: 'role-reader', name: 'Global Reader' }],
+      },
       'admin.licenses': {
         count: 6,
         columns: [
@@ -141,8 +158,18 @@ export function fixtureSnapshot(files: BaselineFile[], catalog: PermissionCatalo
           { name: 'beispiel.onmicrosoft.com', default: 'nein' },
         ],
       },
-      'entra.devices': { count: 310 },
-      'entra.applications': { count: 46 },
+      'entra.devices': {
+        count: 310,
+        detail: '1 von 310',
+        columns: [{ id: 'name', label: 'Gerät' }, { id: 'os', label: 'System' }, { id: 'enabled', label: 'Aktiv' }, { id: 'trust', label: 'Vertrauen' }],
+        rows: [{ id: 'dev-anna', name: 'NB-ANNA', os: 'Windows', enabled: 'ja', trust: 'Azure AD joined' }],
+      },
+      'entra.applications': {
+        count: 46,
+        detail: '1 von 46',
+        columns: [{ id: 'name', label: 'App' }, { id: 'appId', label: 'App-Id' }, { id: 'audience', label: 'Zielgruppe' }],
+        rows: [{ id: 'app-analytics', name: 'M365-Analytics', appId: 'app-analytics', audience: 'AzureADMyOrg' }],
+      },
       'entra.servicePrincipals': { count: 120 },
       'entra.namedLocations': { count: 3 },
       'entra.authenticationMethods': { detail: 'Microsoft Authenticator und FIDO2 gelesen' },
@@ -150,11 +177,43 @@ export function fixtureSnapshot(files: BaselineFile[], catalog: PermissionCatalo
       'entra.riskyUsers': { count: 4 },
       'sharepoint.sites': { count: 22 },
       'teams.teams': { count: 14 },
-      'intune.devices': { count: 240 },
+      'intune.devices': {
+        count: 240,
+        detail: '1 von 240',
+        columns: [{ id: 'name', label: 'Gerät' }, { id: 'os', label: 'System' }, { id: 'compliance', label: 'Compliance' }, { id: 'user', label: 'Benutzer' }],
+        rows: [{ id: 'mdm-anna', name: 'PHONE-ANNA', os: 'iOS', compliance: 'compliant', user: 'anna.berger@beispiel.de' }],
+      },
       'intune.compliance': { count: 3 },
       'intune.configuration': { count: 8 },
       'purview.labels': { count: 7 },
       'defender.secureScore': { detail: '62 von 100' },
+      'powerplatform.environments': {
+        count: 2,
+        columns: [{ id: 'name', label: 'Umgebung' }, { id: 'type', label: 'Typ' }, { id: 'region', label: 'Region' }],
+        rows: [
+          { id: 'env-prod', name: 'Produktion', type: 'Production', region: 'europe' },
+          { id: 'env-dev', name: 'Entwicklung', type: 'Sandbox', region: 'europe' },
+        ],
+      },
+      'powerplatform.dlp': {
+        count: 1,
+        columns: [{ id: 'name', label: 'Richtlinie' }, { id: 'scope', label: 'Bereich' }],
+        rows: [{ id: 'dlp-default', name: 'Standard', scope: 'Alle Umgebungen außer Produktion' }],
+      },
+      'powerplatform.apps': {
+        count: 1,
+        columns: [{ id: 'name', label: 'App' }, { id: 'environment', label: 'Umgebung' }, { id: 'owner', label: 'Besitzer' }],
+        rows: [{ id: 'app-leave', name: 'Urlaubsantrag', environment: 'Produktion', owner: 'Anna Berger' }],
+      },
+      'powerplatform.flows': {
+        count: 1,
+        columns: [{ id: 'name', label: 'Flow' }, { id: 'environment', label: 'Umgebung' }, { id: 'state', label: 'Status' }],
+        rows: [{ id: 'flow-leave', name: 'Freigabe Urlaub', environment: 'Produktion', state: 'Started' }],
+      },
+      'powerplatform.pages': { count: 0, columns: [{ id: 'name', label: 'Site' }], rows: [] },
+      'powerplatform.copilot': { count: 0, columns: [{ id: 'name', label: 'Copilot' }], rows: [] },
+      'powerplatform.capacity': { detail: 'Dataverse 4 GB von 10 GB' },
+      'powerplatform.settings': { detail: 'Umgebungserstellung nur für Administratoren' },
     },
   }
   attachKnownRows(snapshot)

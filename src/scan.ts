@@ -1,4 +1,6 @@
 import { collectLive, collectWithCertificate, collectWithToken, fixtureSnapshot } from './collect.ts'
+import { acquireToken, acquireTokenWithCertificate } from './graph.ts'
+import { readPowerPlatform } from './powerplatform.ts'
 import { evaluateSnapshot, summarize } from './evaluate.ts'
 import { policyCards } from './policies.ts'
 import { readJson } from './json.ts'
@@ -34,6 +36,19 @@ export async function runScan(db: Store, connectionId: string, ownerSub: string)
           : connection.accessToken
             ? await collectWithToken(connection.accessToken, connection.clientId || '', catalogs.permissions)
             : (() => { throw new Error('Keine Anmeldung hinterlegt') })()
+    if (connection.kind !== 'fixture') {
+      try {
+        const token = connection.clientSecret
+          ? await acquireToken(connection.tenantId || '', connection.clientId || '', connection.clientSecret, fetch, 'https://api.bap.microsoft.com/.default')
+          : connection.certificatePem && connection.privateKeyPem
+            ? await acquireTokenWithCertificate(connection.tenantId || '', connection.clientId || '', connection.certificatePem, connection.privateKeyPem, fetch, 'https://api.bap.microsoft.com/.default')
+            : ''
+        if (token) await readPowerPlatform(snapshot, token)
+        else snapshot.attempts['powerplatform.environments'] = { status: 'fehler', detail: 'Keine Anmeldung für die Power-Platform-Admin-API.' }
+      } catch (error) {
+        snapshot.attempts['powerplatform.environments'] = { status: 'fehler', detail: error instanceof Error ? error.message : 'Power Platform nicht gelesen' }
+      }
+    }
     const evaluated = evaluateSnapshot(snapshot, catalogs.baselines, catalogs.permissions, catalogs.workloads)
     const summary = {
       ...summarize(evaluated.findings),

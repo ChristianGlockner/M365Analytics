@@ -157,12 +157,46 @@ async function enrichRecord(row, resourceId) {
   return row
 }
 
-function openRecord(listName, total, rows, start, resourceId) {
+const trail = []
+
+function linkButton(label, resource, key) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.className = 'link'
+  button.textContent = label
+  button.dataset.resource = resource
+  button.dataset.key = key
+  return button
+}
+
+function openLinked(resource, key) {
+  if (!resource || !key) return
+  const note = state.inventory[resource]
+  const rows = note?.rows?.length ? note.rows : [{ id: key, name: key }]
+  const index = Math.max(0, rows.findIndex((row) => row.id === key || row.name === key))
+  const blade = state.portals.flatMap((portal) => portal.areas.flatMap((area) => area.blades)).find((item) => item.resourceId === resource)
+  openRecord(blade?.name || resource, note?.count || rows.length, rows, index, resource, true)
+}
+
+function openRecord(listName, total, rows, start, resourceId, linked = false) {
   let index = start
   const body = document.createElement('div')
   body.className = 'recordcard'
   const shown = total && total !== rows.length ? `${rows.length} von ${total}` : String(rows.length)
   const drawer = openDrawer(listName, shown, body)
+  if (linked && trail.length) {
+    const back = document.createElement('button')
+    back.type = 'button'
+    back.className = 'btn tiny'
+    back.textContent = t('Zurück')
+    back.addEventListener('click', () => {
+      const previous = trail.pop()
+      if (previous) openRecord(previous.listName, previous.total, previous.rows, previous.index, previous.resourceId, trail.length > 0)
+    })
+    drawer.querySelector('.wifdiaghead')?.append(back)
+  } else if (!linked) {
+    trail.length = 0
+  }
   async function draw() {
     const row = rows[index]
     await enrichRecord(row, resourceId)
@@ -186,7 +220,8 @@ function openRecord(listName, total, rows, start, resourceId) {
           const term = document.createElement('dt')
           term.textContent = item.label
           const value = document.createElement('dd')
-          value.textContent = /^\d{4}-\d{2}-\d{2}T/.test(item.value) ? formatFact('created', item.value) : item.value
+          if (item.resource && item.key) value.append(linkButton(item.value, item.resource, item.key))
+          else value.textContent = /^\d{4}-\d{2}-\d{2}T/.test(item.value) ? formatFact('created', item.value) : item.value
           list.append(term, value)
         }
         sections.append(list)
@@ -205,7 +240,11 @@ function openRecord(listName, total, rows, start, resourceId) {
           const line = document.createElement('tr')
           for (const column of section.columns) {
             const cell = document.createElement('td')
-            cell.textContent = item[column.id] || '—'
+            const linked = (column.id === 'name' || column.id === 'app' || column.id === 'role') && item.linkResource && item.linkKey
+            const source = column.id === 'source' && item.sourceResource && item.sourceKey
+            if (linked) cell.append(linkButton(item[column.id] || '—', item.linkResource, item.linkKey))
+            else if (source) cell.append(linkButton(item[column.id] || '—', item.sourceResource, item.sourceKey))
+            else cell.textContent = item[column.id] || '—'
             line.append(cell)
           }
           table.append(line)
@@ -232,6 +271,13 @@ function openRecord(listName, total, rows, start, resourceId) {
       button.addEventListener('click', () => {
         index = (index + Number(button.dataset.step) + rows.length) % rows.length
         draw()
+      })
+    })
+    body.querySelectorAll('.link').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        event.stopPropagation()
+        trail.push({ listName, total, rows, index, resourceId })
+        openLinked(button.dataset.resource, button.dataset.key)
       })
     })
   }

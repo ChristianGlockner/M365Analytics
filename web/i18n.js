@@ -5,6 +5,7 @@ const en = {
   'Portale': 'Portals',
   'Überblick': 'Overview',
   'Stammdaten': 'Basic info',
+  'Zurück': 'Back',
   'Vorheriger': 'Previous',
   'Nächster': 'Next',
   'Zahlen': 'Figures',

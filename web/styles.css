@@ -275,6 +275,8 @@ tbody tr.pick { cursor: pointer; }
 .detailtable { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; margin-bottom: 4px; }
 .detailtable th, .detailtable td { text-align: left; padding: 7px 10px; border-top: 1px solid var(--line); font-size: 12.5px; vertical-align: top; }
 .detailtable th { color: var(--muted); font-weight: 600; border-top: 0; }
+button.link { border: 0; padding: 0; background: none; color: var(--av-orange); font: inherit; cursor: pointer; text-align: left; }
+button.link:hover { text-decoration: underline; }
 @media (prefers-reduced-motion: reduce) { .drawersheet { animation: none; } }
 @keyframes drawerslide { from { transform: translateX(100%); } to { transform: translateX(0); } }
 td.empty { color: var(--muted); text-align: center; padding: 18px; }

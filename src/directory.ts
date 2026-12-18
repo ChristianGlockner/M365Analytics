@@ -2,7 +2,7 @@ import { graphGet, graphGetLimited } from './graph.ts'
 
 type FetchLike = typeof fetch
 
-export type DetailFact = { label: string; value: string }
+export type DetailFact = { label: string; value: string; resource?: string; key?: string }
 export type DetailSection = {
   title: string
   facts?: DetailFact[]
@@ -129,10 +129,12 @@ export function fixtureDetail(resource: string, key: string): RecordDetail | nul
           ['Mobil', '+43 660 000000'], ['Geschäftlich', '+43 1 000000'], ['Straße', 'Beispielgasse 1'],
           ['Ort', 'Wien'], ['PLZ', '1010'], ['Land', 'Österreich'], ['Sprache', 'de-AT'],
         ]) },
-        { title: 'Organisation', facts: facts([
-          ['Vorgesetzte', 'Jonas Keller'], ['Direkt unterstellt', 'Lea Hofmann'],
-          ['Mitarbeiter-Id', 'E-1042'], ['Mitarbeitertyp', 'Employee'],
-        ]) },
+        { title: 'Organisation', facts: [
+          { label: 'Vorgesetzte', value: 'Jonas Keller', resource: 'entra.users', key: '22222222-2222-4222-8222-222222222222' },
+          { label: 'Direkt unterstellt', value: 'Lea Hofmann', resource: 'entra.users', key: '33333333-3333-4333-8333-333333333333' },
+          { label: 'Mitarbeiter-Id', value: 'E-1042' },
+          { label: 'Mitarbeitertyp', value: 'Employee' },
+        ] },
         { title: 'Synchronisierung', facts: facts([
           ['Aus lokalem Verzeichnis', 'nein'], ['Domäne', 'beispiel.de'],
         ]) },
@@ -149,29 +151,33 @@ export function fixtureDetail(resource: string, key: string): RecordDetail | nul
             source: 'Gruppe IT-Admins',
             state: 'Active',
             services: 'Exchange Online, SharePoint, Teams, Microsoft 365 Apps, Defender for Office, Purview',
+            linkResource: 'admin.licenses',
+            linkKey: 'e5',
+            sourceResource: 'entra.groups',
+            sourceKey: '55555555-5555-4555-8555-555555555555',
           }],
         },
         {
           title: 'Gruppen und Besitz',
           columns: [{ id: 'name', label: 'Name' }, { id: 'kind', label: 'Art' }, { id: 'relation', label: 'Bezug' }],
           rows: [
-            { name: 'Break-glass', kind: 'Gruppe', relation: 'Mitglied' },
-            { name: 'IT-Admins', kind: 'Gruppe', relation: 'Mitglied und Besitzer' },
+            { name: 'Break-glass', kind: 'Gruppe', relation: 'Mitglied', linkResource: 'entra.groups', linkKey: '11111111-1111-1111-1111-111111111111' },
+            { name: 'IT-Admins', kind: 'Gruppe', relation: 'Mitglied und Besitzer', linkResource: 'entra.groups', linkKey: '55555555-5555-4555-8555-555555555555' },
           ],
         },
         {
           title: 'Geräte',
           columns: [{ id: 'name', label: 'Gerät' }, { id: 'os', label: 'System' }, { id: 'relation', label: 'Bezug' }, { id: 'compliance', label: 'Compliance' }],
           rows: [
-            { name: 'NB-ANNA', os: 'Windows', relation: 'Registriert', compliance: 'compliant' },
-            { name: 'PHONE-ANNA', os: 'iOS', relation: 'Intune', compliance: 'compliant' },
+            { name: 'NB-ANNA', os: 'Windows', relation: 'Registriert', compliance: 'compliant', linkResource: 'entra.devices', linkKey: 'dev-anna' },
+            { name: 'PHONE-ANNA', os: 'iOS', relation: 'Intune', compliance: 'compliant', linkResource: 'intune.devices', linkKey: 'mdm-anna' },
           ],
         },
         {
           title: 'Rollen',
           columns: [{ id: 'portal', label: 'Portal' }, { id: 'role', label: 'Rolle' }, { id: 'scope', label: 'Bereich' }, { id: 'kind', label: 'Art' }],
           rows: [
-            { portal: 'Entra', role: 'Global Reader', scope: 'Verzeichnis', kind: 'Aktiv' },
+            { portal: 'Entra', role: 'Global Reader', scope: 'Verzeichnis', kind: 'Aktiv', linkResource: 'entra.activatedRoles', linkKey: 'role-reader' },
             { portal: 'Entra', role: 'User Administrator', scope: 'Verwaltungseinheit Wien', kind: 'Berechtigt' },
             { portal: 'Azure', role: 'Reader', scope: 'Abonnement Produktion', kind: 'Aktiv' },
             { portal: 'Exchange Online', role: 'Recipient Management', scope: 'Organisation', kind: 'Aktiv' },
@@ -183,7 +189,7 @@ export function fixtureDetail(resource: string, key: string): RecordDetail | nul
         {
           title: 'Anwendungen',
           columns: [{ id: 'app', label: 'Anwendung' }, { id: 'role', label: 'App-Rolle' }],
-          rows: [{ app: 'M365-Analytics', role: 'Standard' }],
+          rows: [{ app: 'M365-Analytics', role: 'Standard', linkResource: 'entra.applications', linkKey: 'app-analytics' }],
         },
         {
           title: 'Anmeldung',
@@ -217,7 +223,122 @@ export function fixtureDetail(resource: string, key: string): RecordDetail | nul
           columns: [{ id: 'name', label: 'Dienst' }, { id: 'plan', label: 'Plan' }, { id: 'target', label: 'Ziel' }],
           rows: license.services.map(([name, plan]) => ({ name, plan, target: 'User' })),
         },
-        { title: 'Zuweisung', note: id === 'e5' ? 'Im Beispieltenant kommt die E5 von Anna Berger über die Gruppe IT-Admins. Die direkte Zuweisung steht in der Benutzerkarte.' : 'Die Zuweisung an Personen und Gruppen steht in der jeweiligen Benutzerkarte.' },
+        {
+          title: 'Zugewiesen an',
+          columns: [{ id: 'name', label: 'Benutzer' }, { id: 'source', label: 'Zuweisung' }],
+          rows: id === 'e5'
+            ? [{ name: 'Anna Berger', source: 'Gruppe IT-Admins', linkResource: 'entra.users', linkKey: '11111111-1111-4111-8111-111111111111' }]
+            : id === 'e3'
+              ? [{ name: 'Jonas Keller', source: 'Direkt', linkResource: 'entra.users', linkKey: '22222222-2222-4222-8222-222222222222' }]
+              : [],
+          note: id === 'e5' ? 'Die E5 kommt über die Gruppe IT-Admins.' : undefined,
+        },
+      ],
+      gaps: [],
+    }
+  }
+  if (resource === 'entra.groups' && (key === '55555555-5555-4555-8555-555555555555' || key === 'IT-Admins')) {
+    return {
+      name: 'IT-Admins',
+      subtitle: 'Sicherheitsgruppe',
+      chips: [{ label: 'Mitglieder', value: '2' }],
+      sections: [
+        { title: 'Gruppe', facts: facts([['Name', 'IT-Admins'], ['Typ', 'Sicherheit'], ['Lizenz', 'Microsoft 365 E5']]) },
+        {
+          title: 'Mitglieder',
+          columns: [{ id: 'name', label: 'Name' }, { id: 'kind', label: 'Art' }],
+          rows: [
+            { name: 'Anna Berger', kind: 'Benutzer', linkResource: 'entra.users', linkKey: '11111111-1111-4111-8111-111111111111' },
+            { name: 'Dienst Backup', kind: 'Benutzer', linkResource: 'entra.users', linkKey: '44444444-4444-4444-8444-444444444444' },
+          ],
+        },
+        { title: 'Besitzer', columns: [{ id: 'name', label: 'Name' }], rows: [{ name: 'Anna Berger', linkResource: 'entra.users', linkKey: '11111111-1111-4111-8111-111111111111' }] },
+      ],
+      gaps: [],
+    }
+  }
+  if (resource === 'entra.groups' && (key === '11111111-1111-1111-1111-111111111111' || key === 'Break-glass')) {
+    return {
+      name: 'Break-glass',
+      subtitle: 'Sicherheitsgruppe',
+      chips: [],
+      sections: [
+        { title: 'Gruppe', facts: facts([['Name', 'Break-glass'], ['Typ', 'Sicherheit']]) },
+        { title: 'Mitglieder', columns: [{ id: 'name', label: 'Name' }], rows: [
+          { name: 'Anna Berger', linkResource: 'entra.users', linkKey: '11111111-1111-4111-8111-111111111111' },
+          { name: 'Dienst Backup', linkResource: 'entra.users', linkKey: '44444444-4444-4444-8444-444444444444' },
+        ] },
+      ],
+      gaps: [],
+    }
+  }
+  if (resource === 'entra.devices' && key === 'dev-anna') {
+    return {
+      name: 'NB-ANNA',
+      subtitle: 'Windows',
+      chips: [{ label: 'Vertrauen', value: 'Azure AD joined' }],
+      sections: [
+        { title: 'Gerät', facts: facts([['Name', 'NB-ANNA'], ['System', 'Windows'], ['Vertrauen', 'Azure AD joined'], ['Aktiv', 'ja']]) },
+        { title: 'Besitzer', columns: [{ id: 'name', label: 'Name' }], rows: [{ name: 'Anna Berger', linkResource: 'entra.users', linkKey: '11111111-1111-4111-8111-111111111111' }] },
+      ],
+      gaps: [],
+    }
+  }
+  if (resource === 'intune.devices' && key === 'mdm-anna') {
+    return {
+      name: 'PHONE-ANNA',
+      subtitle: 'iOS',
+      chips: [{ label: 'Compliance', value: 'compliant' }],
+      sections: [
+        { title: 'Gerät', facts: facts([['Name', 'PHONE-ANNA'], ['System', 'iOS'], ['Compliance', 'compliant'], ['Besitz', 'Firma']]) },
+        { title: 'Benutzer', columns: [{ id: 'name', label: 'Name' }], rows: [{ name: 'Anna Berger', linkResource: 'entra.users', linkKey: '11111111-1111-4111-8111-111111111111' }] },
+      ],
+      gaps: [],
+    }
+  }
+  if (resource === 'powerplatform.environments' && (key === 'env-dev' || key === 'Entwicklung')) {
+    return {
+      name: 'Entwicklung',
+      subtitle: 'Sandbox',
+      chips: [{ label: 'Region', value: 'europe' }, { label: 'Typ', value: 'Sandbox' }],
+      sections: [{ title: 'Umgebung', facts: facts([['Name', 'Entwicklung'], ['Typ', 'Sandbox'], ['Region', 'europe'], ['Dataverse', 'nein'], ['Status', 'Ready']]) }],
+      gaps: [],
+    }
+  }
+  if (resource === 'powerplatform.environments' && (key === 'env-prod' || key === 'Produktion')) {
+    return {
+      name: 'Produktion',
+      subtitle: 'Production',
+      chips: [{ label: 'Region', value: 'europe' }, { label: 'Typ', value: 'Production' }],
+      sections: [
+        { title: 'Umgebung', facts: facts([['Name', 'Produktion'], ['Typ', 'Production'], ['Region', 'europe'], ['Dataverse', 'ja'], ['Status', 'Ready']]) },
+        { title: 'Power Apps', columns: [{ id: 'name', label: 'App' }], rows: [{ name: 'Urlaubsantrag', linkResource: 'powerplatform.apps', linkKey: 'app-leave' }] },
+        { title: 'Power Automate', columns: [{ id: 'name', label: 'Flow' }], rows: [{ name: 'Freigabe Urlaub', linkResource: 'powerplatform.flows', linkKey: 'flow-leave' }] },
+      ],
+      gaps: [],
+    }
+  }
+  if (resource === 'powerplatform.apps' && key === 'app-leave') {
+    return {
+      name: 'Urlaubsantrag',
+      subtitle: 'Canvas',
+      chips: [],
+      sections: [
+        { title: 'App', facts: facts([['Name', 'Urlaubsantrag'], ['Typ', 'Canvas'], ['Besitzer', 'Anna Berger']]) },
+        { title: 'Umgebung', columns: [{ id: 'name', label: 'Umgebung' }], rows: [{ name: 'Produktion', linkResource: 'powerplatform.environments', linkKey: 'env-prod' }] },
+        { title: 'Besitzer', columns: [{ id: 'name', label: 'Name' }], rows: [{ name: 'Anna Berger', linkResource: 'entra.users', linkKey: '11111111-1111-4111-8111-111111111111' }] },
+      ],
+      gaps: [],
+    }
+  }
+  if (resource === 'powerplatform.flows' && key === 'flow-leave') {
+    return {
+      name: 'Freigabe Urlaub',
+      subtitle: 'Cloud flow',
+      chips: [{ label: 'Status', value: 'Started' }],
+      sections: [
+        { title: 'Flow', facts: facts([['Name', 'Freigabe Urlaub'], ['Status', 'Started'], ['Besitzer', 'Anna Berger']]) },
+        { title: 'Umgebung', columns: [{ id: 'name', label: 'Umgebung' }], rows: [{ name: 'Produktion', linkResource: 'powerplatform.environments', linkKey: 'env-prod' }] },
       ],
       gaps: [],
     }
@@ -227,7 +348,7 @@ export function fixtureDetail(resource: string, key: string): RecordDetail | nul
 
 export async function describeUser(token: string, userId: string, fetchImpl: FetchLike = fetch, tokens: Partial<Tokens> = {}): Promise<RecordDetail> {
   const gaps: string[] = []
-  const user = await graphGet<Record<string, unknown>>(token, `users/${userId}?$select=${userSelect}&$expand=manager($select=displayName,userPrincipalName)`, fetchImpl)
+  const user = await graphGet<Record<string, unknown>>(token, `users/${userId}?$select=${userSelect}&$expand=manager($select=id,displayName,userPrincipalName)`, fetchImpl)
   const upn = text(user.userPrincipalName)
   const sections: DetailSection[] = []
 
@@ -251,14 +372,19 @@ export async function describeUser(token: string, userId: string, fetchImpl: Fet
     ]),
   })
   const manager = user.manager as { displayName?: string; userPrincipalName?: string } | undefined
-  const reports = await attempt(gaps, 'Direkt unterstellte Personen', () => list(token, `users/${userId}/directReports?$select=displayName,userPrincipalName&$top=50`, 50, fetchImpl), [])
+  const reports = await attempt(gaps, 'Direkt unterstellte Personen', () => list(token, `users/${userId}/directReports?$select=id,displayName,userPrincipalName&$top=50`, 50, fetchImpl), [])
+  const managerFact = fact('Vorgesetzte', manager?.displayName || manager?.userPrincipalName)
+  if (managerFact && text((user.manager as { id?: string } | undefined)?.id)) {
+    managerFact.resource = 'entra.users'
+    managerFact.key = text((user.manager as { id?: string }).id)
+  }
   sections.push({
     title: 'Organisation',
-    facts: facts([
-      ['Vorgesetzte', manager?.displayName || manager?.userPrincipalName],
-      ['Direkt unterstellt', reports.map((row) => text(row.displayName)).filter(Boolean).join(', ')],
-      ['Mitarbeiter-Id', user.employeeId], ['Mitarbeitertyp', user.employeeType], ['Eintritt', user.employeeHireDate],
-    ]),
+    facts: [
+      ...(managerFact ? [managerFact] : []),
+      ...reports.map((row) => ({ label: 'Direkt unterstellt', value: text(row.displayName), resource: 'entra.users', key: text(row.id) })).filter((item) => item.value),
+      ...facts([['Mitarbeiter-Id', user.employeeId], ['Mitarbeitertyp', user.employeeType], ['Eintritt', user.employeeHireDate]]),
+    ],
   })
   sections.push({
     title: 'Synchronisierung',
@@ -282,7 +408,11 @@ export async function describeUser(token: string, userId: string, fetchImpl: Fet
     const plans = Array.isArray(item.servicePlans) ? item.servicePlans as Array<Record<string, unknown>> : []
     return {
       name: skuNames.get(skuId) || text(item.skuPartNumber) || skuId,
+      linkResource: 'admin.licenses',
+      linkKey: skuId,
       source: groupId ? `Gruppe ${groupId}` : 'Direkt',
+      sourceResource: groupId ? 'entra.groups' : '',
+      sourceKey: groupId,
       state: text(state?.state) || 'zugewiesen',
       services: plans.map((plan) => `${text(plan.servicePlanName)} (${text(plan.provisioningStatus)})`).filter((name) => name !== ' ()').join(', '),
     }
@@ -301,21 +431,21 @@ export async function describeUser(token: string, userId: string, fetchImpl: Fet
     title: 'Gruppen und Besitz',
     columns: [{ id: 'name', label: 'Name' }, { id: 'kind', label: 'Art' }, { id: 'relation', label: 'Bezug' }],
     rows: [
-      ...memberships.map((row) => ({ name: text(row.displayName), kind: kindOf(row), relation: ownedIds.has(text(row.id)) ? 'Mitglied und Besitzer' : 'Mitglied' })),
-      ...owned.filter((row) => !memberships.some((item) => text(item.id) === text(row.id))).map((row) => ({ name: text(row.displayName), kind: kindOf(row), relation: 'Besitzer' })),
+      ...memberships.map((row) => ({ name: text(row.displayName), kind: kindOf(row), relation: ownedIds.has(text(row.id)) ? 'Mitglied und Besitzer' : 'Mitglied', linkResource: kindOf(row) === 'Verzeichnisrolle' ? 'entra.activatedRoles' : 'entra.groups', linkKey: text(row.id) })),
+      ...owned.filter((row) => !memberships.some((item) => text(item.id) === text(row.id))).map((row) => ({ name: text(row.displayName), kind: kindOf(row), relation: 'Besitzer', linkResource: 'entra.groups', linkKey: text(row.id) })),
     ],
   })
 
   const registered = await attempt(gaps, 'Registrierte Geräte', () => list(token, `users/${userId}/registeredDevices?$select=id,displayName,operatingSystem,trustType,accountEnabled&$top=50`, 50, fetchImpl), [])
   const ownedDevices = await attempt(gaps, 'Eigene Geräte', () => list(token, `users/${userId}/ownedDevices?$select=id,displayName,operatingSystem,trustType&$top=50`, 50, fetchImpl), [])
-  const managed = await attempt(gaps, 'Intune-Geräte', () => list(token, `deviceManagement/managedDevices?$filter=userId eq '${userId}'&$select=deviceName,operatingSystem,complianceState,managedDeviceOwnerType&$top=50`, 50, fetchImpl), [])
+  const managed = await attempt(gaps, 'Intune-Geräte', () => list(token, `deviceManagement/managedDevices?$filter=userId eq '${userId}'&$select=id,deviceName,operatingSystem,complianceState,managedDeviceOwnerType&$top=50`, 50, fetchImpl), [])
   sections.push({
     title: 'Geräte',
     columns: [{ id: 'name', label: 'Gerät' }, { id: 'os', label: 'System' }, { id: 'relation', label: 'Bezug' }, { id: 'compliance', label: 'Compliance' }],
     rows: [
-      ...registered.map((row) => ({ name: text(row.displayName), os: text(row.operatingSystem), relation: 'Registriert', compliance: text(row.trustType) })),
-      ...ownedDevices.map((row) => ({ name: text(row.displayName), os: text(row.operatingSystem), relation: 'Besitzer', compliance: text(row.trustType) })),
-      ...managed.map((row) => ({ name: text(row.deviceName), os: text(row.operatingSystem), relation: 'Intune', compliance: text(row.complianceState) })),
+      ...registered.map((row) => ({ name: text(row.displayName), os: text(row.operatingSystem), relation: 'Registriert', compliance: text(row.trustType), linkResource: 'entra.devices', linkKey: text(row.id) })),
+      ...ownedDevices.map((row) => ({ name: text(row.displayName), os: text(row.operatingSystem), relation: 'Besitzer', compliance: text(row.trustType), linkResource: 'entra.devices', linkKey: text(row.id) })),
+      ...managed.map((row) => ({ name: text(row.deviceName), os: text(row.operatingSystem), relation: 'Intune', compliance: text(row.complianceState), linkResource: 'intune.devices', linkKey: text(row.id) })),
     ],
   })
 
@@ -324,7 +454,7 @@ export async function describeUser(token: string, userId: string, fetchImpl: Fet
   const roleName = new Map(definitions.map((row) => [text(row.id), text(row.displayName)]))
   const assignments = await attempt(gaps, 'Entra-Rollenzuweisungen', () => list(token, `roleManagement/directory/roleAssignments?$filter=principalId eq '${userId}'`, 100, fetchImpl), [])
   for (const row of assignments) {
-    roleRows.push({ portal: 'Entra', role: roleName.get(text(row.roleDefinitionId)) || text(row.roleDefinitionId), scope: text(row.directoryScopeId) || '/', kind: 'Aktiv' })
+    roleRows.push({ portal: 'Entra', role: roleName.get(text(row.roleDefinitionId)) || text(row.roleDefinitionId), scope: text(row.directoryScopeId) || '/', kind: 'Aktiv', linkResource: 'entra.activatedRoles', linkKey: text(row.roleDefinitionId) })
   }
   const eligible = await attempt(gaps, 'Berechtigte Entra-Rollen', () => list(token, `roleManagement/directory/roleEligibilityScheduleInstances?$filter=principalId eq '${userId}'`, 100, fetchImpl), [])
   for (const row of eligible) {
@@ -349,7 +479,7 @@ export async function describeUser(token: string, userId: string, fetchImpl: Fet
   sections.push({
     title: 'Anwendungen',
     columns: [{ id: 'app', label: 'Anwendung' }, { id: 'role', label: 'App-Rolle' }],
-    rows: apps.map((row) => ({ app: text(row.resourceDisplayName), role: text(row.appRoleId) })),
+    rows: apps.map((row) => ({ app: text(row.resourceDisplayName), role: text(row.appRoleId), linkResource: 'entra.servicePrincipals', linkKey: text(row.resourceId) })),
   })
 
   const signIn = await attempt(gaps, 'Anmeldeaktivität', () => graphGet<Record<string, unknown>>(token, `users/${userId}?$select=signInActivity`, fetchImpl), {})
@@ -525,7 +655,7 @@ export async function describeRecord(tokens: Tokens, resource: string, key: stri
     sections.push({
       title: 'Mitglieder',
       columns: [{ id: 'name', label: 'Name' }, { id: 'kind', label: 'Art' }],
-      rows: members.map((row) => ({ name: text(row.displayName), kind: kindOf(row) })),
+      rows: members.map((row) => ({ name: text(row.displayName), kind: kindOf(row), linkResource: kindOf(row) === 'Gruppe' ? 'entra.groups' : 'entra.users', linkKey: text(row.id) })),
     })
     sections.push({
       title: 'Besitzer',
@@ -534,10 +664,10 @@ export async function describeRecord(tokens: Tokens, resource: string, key: stri
     })
   }
   if (resource === 'entra.devices') {
-    const owners = await attempt(gaps, 'Gerätebesitzer', () => list(tokens.graph, `devices/${key}/registeredOwners?$select=displayName,userPrincipalName&$top=20`, 20, fetchImpl), [])
-    const users = await attempt(gaps, 'Gerätenutzer', () => list(tokens.graph, `devices/${key}/registeredUsers?$select=displayName,userPrincipalName&$top=20`, 20, fetchImpl), [])
-    sections.push({ title: 'Besitzer', columns: [{ id: 'name', label: 'Name' }, { id: 'upn', label: 'Anmeldung' }], rows: owners.map((row) => ({ name: text(row.displayName), upn: text(row.userPrincipalName) })) })
-    sections.push({ title: 'Benutzer', columns: [{ id: 'name', label: 'Name' }, { id: 'upn', label: 'Anmeldung' }], rows: users.map((row) => ({ name: text(row.displayName), upn: text(row.userPrincipalName) })) })
+    const owners = await attempt(gaps, 'Gerätebesitzer', () => list(tokens.graph, `devices/${key}/registeredOwners?$select=id,displayName,userPrincipalName&$top=20`, 20, fetchImpl), [])
+    const users = await attempt(gaps, 'Gerätenutzer', () => list(tokens.graph, `devices/${key}/registeredUsers?$select=id,displayName,userPrincipalName&$top=20`, 20, fetchImpl), [])
+    sections.push({ title: 'Besitzer', columns: [{ id: 'name', label: 'Name' }, { id: 'upn', label: 'Anmeldung' }], rows: owners.map((row) => ({ name: text(row.displayName), upn: text(row.userPrincipalName), linkResource: 'entra.users', linkKey: text(row.id) })) })
+    sections.push({ title: 'Benutzer', columns: [{ id: 'name', label: 'Name' }, { id: 'upn', label: 'Anmeldung' }], rows: users.map((row) => ({ name: text(row.displayName), upn: text(row.userPrincipalName), linkResource: 'entra.users', linkKey: text(row.id) })) })
   }
   if (resource === 'entra.applications') {
     const owners = await attempt(gaps, 'App-Besitzer', () => list(tokens.graph, `applications/${key}/owners?$select=displayName&$top=20`, 20, fetchImpl), [])

@@ -174,10 +174,10 @@
       "service": "Power Platform",
       "workloadKey": "powerplatform",
       "workload": "Power Platform",
-      "status": "Geplant",
+      "status": "Verfuegbar",
       "api": "Power Platform",
-      "purpose": "Eigene Admin-API, noch nicht im Bootstrap.",
-      "permissions": []
+      "purpose": "Umgebungen, Apps, Flows und Datenrichtlinien lesen. Die App muss als Power-Platform-Management-App registriert sein.",
+      "permissions": ["ManagementApp"]
     }
   ]
 }

@@ -74,7 +74,7 @@ test('every admin portal blade points at a known collector', () => {
   const byId = new Map(coverage.map((entry) => [entry.id, entry.status]))
   assert.equal(byId.get('purview.labels'), 'gelesen')
   assert.equal(byId.get('intune.compliance'), 'gelesen')
-  assert.equal(byId.get('powerplatform.environments'), 'noch kein Collector')
+  assert.equal(byId.get('powerplatform.environments'), 'gelesen')
   assert.equal(byId.get('exchange.transport'), 'noch kein Collector')
   assert.equal(byId.get('azure.subscriptions'), 'noch kein Collector')
 })

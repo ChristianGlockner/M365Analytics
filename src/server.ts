@@ -315,6 +315,19 @@ async function handleApi(
         }
         return ''
       }
+      if (resource.startsWith('powerplatform.')) {
+        const latest = listScans(db, owner, connection.id)[0]
+        const row = latest?.summary && (latest.summary as { inventory?: Record<string, { rows?: Record<string, string>[] }> }).inventory?.[resource]?.rows?.find((item) => item.id === key || item.name === key)
+        if (!row) return send(res, 404, { error: 'Datensatz nicht gefunden' })
+        send(res, 200, {
+          name: row.name || key,
+          subtitle: row.environment || row.type || '',
+          chips: [],
+          sections: [{ title: 'Eigenschaften', facts: Object.entries(row).filter(([field]) => field !== 'id' && field !== 'name').map(([field, value]) => ({ label: ({ type: 'Typ', region: 'Region', environment: 'Umgebung', owner: 'Besitzer', state: 'Status', scope: 'Bereich' } as Record<string, string>)[field] || field, value })) }],
+          gaps: [],
+        })
+        return
+      }
       const graph = await mint('https://graph.microsoft.com/.default')
       if (!graph) return send(res, 400, { error: 'Keine Anmeldung für die Detailansicht.' })
       const optional = async (scope: string) => {
