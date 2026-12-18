@@ -19,7 +19,7 @@ const shortName = {
   intune: 'Intune', purview: 'Purview', defender: 'Defender', powerplatform: 'Power Platform', m365apps: 'M365 Apps', azure: 'Azure',
 }
 
-const state = { portals: [], permissions: null, settings: null, findings: [], coverage: [], inventory: {}, policies: [], customers: [], scanned: false, portalId: null, bladeId: null, page: 'home' }
+const state = { portals: [], permissions: null, settings: null, findings: [], coverage: [], inventory: {}, policies: [], customers: [], scanned: false, portalId: null, bladeId: null, page: 'home', accessModule: 'all' }
 
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
@@ -574,9 +574,6 @@ function renderAccess() {
   const customer = state.customers[0]
   panel.innerHTML = `<h2>${t('Zugang')}</h2>
     <p class="hint">Die Anmeldung als Global Admin öffnet den Browser mit einem Autorisierungscode und PKCE. Ein Gerätecode wird nicht verwendet. Danach legt das Portal die App M365-Analytics mit einem Secret an, zeigt das Secret einmal und speichert es mit AES-256-GCM. Dieselbe Verschlüsselung gilt für Zertifikate, Token und alle abgerufenen Läufe.</p>
-    <h3>Wofür die App Rechte braucht</h3>
-    <table class="detailtable"><tr><th>Bereich</th><th>Recht</th><th>Wofür</th></tr>${(state.permissions?.workloads || []).filter((item) => item.status === 'Verfuegbar').flatMap((item) => item.permissions.map((value) => `<tr><td>${esc(item.service)} · ${esc(item.workload)}</td><td>${esc(value)}</td><td>${esc(item.purpose)}</td></tr>`)).join('')}</table>
-    <p class="hint">Verzeichnisrolle: ${(state.permissions?.directoryRoles || []).map((role) => `${esc(role.name)} — ${esc(role.purpose)}`).join(' ')} Azure Reader und die Power-Platform-Management-App werden im jeweiligen Portal zugewiesen, nicht als Graph-App-Rolle.</p>
     <div class="formgrid">
       <label class="field">Name<input id="accLabel" value="Tenant" /></label>
       <label class="field">Tenant-Id<input id="accTenant" /></label>
@@ -630,6 +627,64 @@ function renderAccess() {
   panel.querySelector('#adminProvision').addEventListener('click', () => startLogin(true))
   panel.querySelector('#createSecret').addEventListener('click', () => createApp('secret'))
   panel.querySelector('#createCert').addEventListener('click', () => createApp('certificate'))
+  renderAccessRights()
+}
+
+function accessModules() {
+  const modules = []
+  for (const item of state.permissions?.workloads || []) {
+    if (item.status !== 'Verfuegbar') continue
+    let module = modules.find((entry) => entry.key === item.serviceKey)
+    if (!module) {
+      module = { key: item.serviceKey, name: item.service, rows: [] }
+      modules.push(module)
+    }
+    for (const value of item.permissions) {
+      module.rows.push({ workload: item.workload, right: value, purpose: item.purpose, api: item.api })
+    }
+  }
+  const entra = modules.find((entry) => entry.key === 'entra')
+  if (entra) {
+    for (const role of state.permissions?.directoryRoles || []) {
+      entra.rows.push({ workload: 'Verzeichnisrolle', right: role.name, purpose: role.purpose, api: 'Microsoft Entra' })
+    }
+  }
+  return modules
+}
+
+function renderAccessRights() {
+  const host = document.querySelector('#accessRights')
+  const modules = accessModules()
+  const selected = modules.some((item) => item.key === state.accessModule) ? state.accessModule : 'all'
+  state.accessModule = selected
+  host.innerHTML = `<div class="righthead"><h2>Rechte der App</h2>
+    <label class="field">Modul<select id="accessModule"><option value="all">Alle Module</option>${modules.map((item) => `<option value="${esc(item.key)}"${item.key === selected ? ' selected' : ''}>${esc(item.name)}</option>`).join('')}</select></label>
+  </div>`
+  const select = host.querySelector('#accessModule')
+  dressSelect(select)
+  select.addEventListener('change', () => {
+    state.accessModule = select.value
+    renderAccessRights()
+  })
+  for (const module of modules) {
+    if (selected !== 'all' && module.key !== selected) continue
+    const frame = document.createElement('section')
+    frame.className = 'panel rightmod'
+    frame.dataset.module = module.key
+    const outside = module.key === 'azure' || module.key === 'powerplatform'
+    frame.innerHTML = `<h3>${esc(module.name)}</h3><p class="hint">${outside ? 'Diese Rolle wird im jeweiligen Portal zugewiesen, nicht als Graph-App-Rolle.' : 'Wofür dieses Modul die Rechte braucht.'}</p><div class="righttable"></div>`
+    host.append(frame)
+    mountTable(frame.querySelector('.righttable'), {
+      storage: `m365.rights.${module.key}`,
+      rows: module.rows,
+      columns: [
+        { id: 'workload', label: 'Bereich', width: 180, text: (row) => row.workload },
+        { id: 'right', label: 'Recht', width: 280, text: (row) => row.right },
+        { id: 'api', label: 'Schnittstelle', width: 200, text: (row) => row.api },
+        { id: 'purpose', label: 'Wofür', text: (row) => row.purpose },
+      ],
+    })
+  }
 }
 
 function showSecret(appId, secret, assigned, skipped) {

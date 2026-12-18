@@ -138,6 +138,11 @@ select, input, textarea { border: 1px solid var(--line); border-radius: 8px; pad
 .feature:hover { border-color: var(--av-orange); }
 .feature span { color: var(--muted); font-size: 12px; }
 .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+#accessRights { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.righthead { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.righthead h2 { margin: 0; }
+.rightmod h3 { margin: 0 0 4px; }
+.rightmod .hint { margin: 0 0 8px; }
 .hint { color: var(--muted); font-size: 12.5px; }
 .btn { font: inherit; font-weight: 600; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 7px 12px; border-radius: 8px; }
 .btn.primary { background: var(--av-orange); border-color: var(--av-orange); color: #fff; }
