@@ -124,9 +124,9 @@ export function fixtureSnapshot(files: BaselineFile[], catalog: PermissionCatalo
           { id: 'total', label: 'Verfügbar' },
         ],
         rows: [
-          { name: 'Microsoft 365 E5', used: '420', total: '500' },
-          { name: 'Microsoft 365 E3', used: '610', total: '700' },
-          { name: 'Exchange Online (Plan 2)', used: '40', total: '50' },
+          { id: 'e5', name: 'Microsoft 365 E5', used: '420', total: '500' },
+          { id: 'e3', name: 'Microsoft 365 E3', used: '610', total: '700' },
+          { id: 'exo', name: 'Exchange Online (Plan 2)', used: '40', total: '50' },
         ],
       },
       'admin.domains': {
@@ -259,7 +259,7 @@ function text(value: unknown): string {
 }
 
 function attachKnownRows(snapshot: TenantSnapshot) {
-  const groups = snapshot.groups.slice(0, 200).map((group) => ({ name: group.displayName }))
+  const groups = snapshot.groups.slice(0, 200).map((group) => ({ id: group.id, name: group.displayName }))
   if (groups.length) {
     snapshot.inventory['entra.groups'] = {
       count: snapshot.groups.length,
@@ -268,7 +268,7 @@ function attachKnownRows(snapshot: TenantSnapshot) {
       detail: snapshot.groups.length > groups.length ? `${groups.length} von ${snapshot.groups.length}` : undefined,
     }
   }
-  const policies = snapshot.policies.slice(0, 200).map((policy) => ({ name: policy.displayName, state: policy.state || '' }))
+  const policies = snapshot.policies.slice(0, 200).map((policy) => ({ id: policy.id || policy.displayName || '', name: policy.displayName, state: policy.state || '' }))
   if (policies.length) {
     snapshot.inventory['entra.conditionalAccess.policies'] = {
       ...snapshot.inventory['entra.conditionalAccess.policies'],
@@ -292,7 +292,7 @@ async function rememberList(snapshot: TenantSnapshot, id: string, token: string,
       const names = rows.map((row) => row.id).filter((name): name is string => typeof name === 'string')
       if (names.length) note.detail = names.join(', ')
       note.columns = [{ id: 'name', label: 'Domäne' }, { id: 'default', label: 'Standard' }]
-      note.rows = rows.map((row) => ({ name: text(row.id), default: row.isDefault === true ? 'ja' : 'nein' }))
+      note.rows = rows.map((row) => ({ id: text(row.id), name: text(row.id), default: row.isDefault === true ? 'ja' : 'nein' }))
     }
     if (id === 'admin.licenses') {
       note.columns = [{ id: 'name', label: 'Lizenz' }, { id: 'used', label: 'Zugewiesen' }, { id: 'total', label: 'Verfügbar' }]
@@ -300,12 +300,12 @@ async function rememberList(snapshot: TenantSnapshot, id: string, token: string,
         const prepaid = row.prepaidUnits as { enabled?: number } | undefined
         const name = text(row.skuPartNumber)
         if (typeof row.skuId === 'string') skuNames.set(row.skuId, name)
-        return { name, used: text(row.consumedUnits), total: text(prepaid?.enabled) }
+        return { id: text(row.skuId) || name, name, used: text(row.consumedUnits), total: text(prepaid?.enabled) }
       })
     }
     if (id === 'entra.activatedRoles' || id === 'entra.namedLocations' || id === 'intune.compliance' || id === 'intune.configuration' || id === 'purview.labels') {
       note.columns = [{ id: 'name', label: 'Name' }]
-      note.rows = rows.map((row) => ({ name: text(row.displayName || row.name) })).filter((row) => row.name)
+      note.rows = rows.map((row) => ({ id: text(row.id), name: text(row.displayName || row.name) })).filter((row) => row.name)
     }
     snapshot.inventory[id] = note
     snapshot.attempts[id] = { status: rows.length ? 'gelesen' : 'leer' }
@@ -431,16 +431,16 @@ async function readRecords(snapshot: TenantSnapshot, token: string, fetchImpl: F
     },
     {
       id: 'm365.contacts',
-      path: 'contacts?$select=displayName,mail&$top=200',
+      path: 'contacts?$select=id,displayName,mail&$top=200',
       columns: [
         { id: 'name', label: 'Name' },
         { id: 'mail', label: 'E-Mail' },
       ],
-      map: (row) => ({ name: text(row.displayName), mail: text(row.mail) }),
+      map: (row) => ({ id: text(row.id), name: text(row.displayName), mail: text(row.mail) }),
     },
     {
       id: 'entra.devices',
-      path: 'devices?$select=displayName,operatingSystem,accountEnabled,trustType&$top=200',
+      path: 'devices?$select=id,displayName,operatingSystem,accountEnabled,trustType&$top=200',
       columns: [
         { id: 'name', label: 'Gerät' },
         { id: 'os', label: 'System' },
@@ -448,6 +448,7 @@ async function readRecords(snapshot: TenantSnapshot, token: string, fetchImpl: F
         { id: 'trust', label: 'Vertrauen' },
       ],
       map: (row) => ({
+        id: text(row.id),
         name: text(row.displayName),
         os: text(row.operatingSystem),
         enabled: row.accountEnabled === false ? 'nein' : 'ja',
@@ -456,23 +457,24 @@ async function readRecords(snapshot: TenantSnapshot, token: string, fetchImpl: F
     },
     {
       id: 'entra.applications',
-      path: 'applications?$select=displayName,appId,signInAudience&$top=200',
+      path: 'applications?$select=id,displayName,appId,signInAudience&$top=200',
       columns: [
         { id: 'name', label: 'App' },
         { id: 'appId', label: 'App-Id' },
         { id: 'audience', label: 'Zielgruppe' },
       ],
-      map: (row) => ({ name: text(row.displayName), appId: text(row.appId), audience: text(row.signInAudience) }),
+      map: (row) => ({ id: text(row.id), name: text(row.displayName), appId: text(row.appId), audience: text(row.signInAudience) }),
     },
     {
       id: 'entra.servicePrincipals',
-      path: 'servicePrincipals?$select=displayName,appId,accountEnabled&$top=200',
+      path: 'servicePrincipals?$select=id,displayName,appId,accountEnabled&$top=200',
       columns: [
         { id: 'name', label: 'Anwendung' },
         { id: 'appId', label: 'App-Id' },
         { id: 'enabled', label: 'Aktiv' },
       ],
       map: (row) => ({
+        id: text(row.id),
         name: text(row.displayName),
         appId: text(row.appId),
         enabled: row.accountEnabled === false ? 'nein' : 'ja',
@@ -480,7 +482,7 @@ async function readRecords(snapshot: TenantSnapshot, token: string, fetchImpl: F
     },
     {
       id: 'entra.riskyUsers',
-      path: 'identityProtection/riskyUsers?$select=userDisplayName,userPrincipalName,riskLevel,riskState&$top=200',
+      path: 'identityProtection/riskyUsers?$select=id,userDisplayName,userPrincipalName,riskLevel,riskState&$top=200',
       columns: [
         { id: 'name', label: 'Benutzer' },
         { id: 'upn', label: 'Anmeldung' },
@@ -488,6 +490,7 @@ async function readRecords(snapshot: TenantSnapshot, token: string, fetchImpl: F
         { id: 'state', label: 'Status' },
       ],
       map: (row) => ({
+        id: text(row.id),
         name: text(row.userDisplayName),
         upn: text(row.userPrincipalName),
         level: text(row.riskLevel),
@@ -496,26 +499,26 @@ async function readRecords(snapshot: TenantSnapshot, token: string, fetchImpl: F
     },
     {
       id: 'sharepoint.sites',
-      path: 'sites?$select=displayName,webUrl&$top=50',
+      path: 'sites?$select=id,displayName,webUrl&$top=50',
       columns: [
         { id: 'name', label: 'Site' },
         { id: 'url', label: 'Adresse' },
       ],
-      map: (row) => ({ name: text(row.displayName || row.name), url: text(row.webUrl) }),
+      map: (row) => ({ id: text(row.id), name: text(row.displayName || row.name), url: text(row.webUrl) }),
     },
     {
       id: 'teams.teams',
-      path: "groups?$filter=resourceProvisioningOptions/Any(x:x eq 'Team')&$select=displayName,mail&$top=200",
+      path: "groups?$filter=resourceProvisioningOptions/Any(x:x eq 'Team')&$select=id,displayName,mail&$top=200",
       headers: { ConsistencyLevel: 'eventual' },
       columns: [
         { id: 'name', label: 'Team' },
         { id: 'mail', label: 'E-Mail' },
       ],
-      map: (row) => ({ name: text(row.displayName), mail: text(row.mail) }),
+      map: (row) => ({ id: text(row.id), name: text(row.displayName), mail: text(row.mail) }),
     },
     {
       id: 'intune.devices',
-      path: 'deviceManagement/managedDevices?$select=deviceName,operatingSystem,complianceState,userPrincipalName&$top=200',
+      path: 'deviceManagement/managedDevices?$select=id,deviceName,operatingSystem,complianceState,userPrincipalName&$top=200',
       columns: [
         { id: 'name', label: 'Gerät' },
         { id: 'os', label: 'System' },
@@ -523,6 +526,7 @@ async function readRecords(snapshot: TenantSnapshot, token: string, fetchImpl: F
         { id: 'user', label: 'Benutzer' },
       ],
       map: (row) => ({
+        id: text(row.id),
         name: text(row.deviceName),
         os: text(row.operatingSystem),
         compliance: text(row.complianceState),

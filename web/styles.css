@@ -245,7 +245,7 @@ tbody tr.pick { cursor: pointer; }
 .drawer { position: fixed; inset: 0; z-index: 80; display: flex; justify-content: flex-end; }
 .drawerscrim { position: absolute; inset: 0; border: 0; padding: 0; background: rgba(31, 31, 31, .35); cursor: pointer; }
 .drawersheet {
-  position: relative; width: min(640px, 100%); height: 100%;
+  position: relative; width: min(760px, 100%); height: 100%;
   background: var(--bg); color: var(--ink); border-left: 1px solid var(--av-orange);
   box-shadow: -16px 0 40px rgba(0, 0, 0, .16);
   display: flex; flex-direction: column; padding: 16px 18px;
@@ -272,6 +272,9 @@ tbody tr.pick { cursor: pointer; }
 .facts dt { color: var(--muted); }
 .facts dd { margin: 0; }
 .recordcard h5 { margin: 16px 0 8px; font-size: 13px; }
+.detailtable { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; margin-bottom: 4px; }
+.detailtable th, .detailtable td { text-align: left; padding: 7px 10px; border-top: 1px solid var(--line); font-size: 12.5px; vertical-align: top; }
+.detailtable th { color: var(--muted); font-weight: 600; border-top: 0; }
 @media (prefers-reduced-motion: reduce) { .drawersheet { animation: none; } }
 @keyframes drawerslide { from { transform: translateX(100%); } to { transform: translateX(0); } }
 td.empty { color: var(--muted); text-align: center; padding: 18px; }

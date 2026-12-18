@@ -147,12 +147,12 @@ function formatFact(key, value) {
 }
 
 async function enrichRecord(row, resourceId) {
-  if (!row?.id || row.memberOf || !/users|guests/.test(resourceId)) return row
+  const key = row?.id || row?.name
+  if (!key || row.detail) return row
   const connectionId = document.querySelector('#connection').value
   if (!connectionId) return row
   try {
-    const extra = await getJson(`/api/connections/${connectionId}/users/${row.id}`)
-    Object.assign(row, extra)
+    row.detail = await getJson(`/api/connections/${connectionId}/records/${encodeURIComponent(resourceId)}/${encodeURIComponent(key)}`)
   } catch { /* the card still shows the fields from the list */ }
   return row
 }
@@ -166,19 +166,66 @@ function openRecord(listName, total, rows, start, resourceId) {
   async function draw() {
     const row = rows[index]
     await enrichRecord(row, resourceId)
-    const name = row.name || row.upn || '—'
-    const chips = ['department', 'office', 'title', 'type', 'enabled'].filter((key) => row[key]).map((key) => `<span><b>${esc(factLabels[key] || key)}</b>${esc(row[key])}</span>`).join('')
-    const facts = Object.keys(factLabels).filter((key) => row[key] && key !== 'name')
-    body.innerHTML = `<div class="recordstage"><button class="stepbtn" type="button" data-step="-1" aria-label="${t('Vorheriger')}">‹</button><article class="personcard"><div class="avatar">${esc(initials(name).toUpperCase() || '—')}</div><div><h4></h4><p></p><div class="chips">${chips}</div></div></article><button class="stepbtn" type="button" data-step="1" aria-label="${t('Nächster')}">›</button></div><h5>${t('Stammdaten')}</h5><dl class="facts"></dl><p class="hint"></p>`
+    const detail = row.detail
+    const name = detail?.name || row.name || row.upn || '—'
+    const chipSource = detail?.chips?.length ? detail.chips : ['department', 'office', 'title', 'type', 'enabled'].filter((key) => row[key]).map((key) => ({ label: factLabels[key] || key, value: row[key] }))
+    const chips = chipSource.map((chip) => `<span><b>${esc(chip.label)}</b>${esc(chip.value)}</span>`).join('')
+    body.innerHTML = `<div class="recordstage"><button class="stepbtn" type="button" data-step="-1" aria-label="${t('Vorheriger')}">‹</button><article class="personcard"><div class="avatar">${esc(initials(name).toUpperCase() || '—')}</div><div><h4></h4><p></p><div class="chips">${chips}</div></div></article><button class="stepbtn" type="button" data-step="1" aria-label="${t('Nächster')}">›</button></div><div class="detailsections"></div><p class="hint"></p>`
     body.querySelector('h4').textContent = name
-    body.querySelector('p').textContent = row.upn || row.mail || ''
-    const list = body.querySelector('.facts')
-    for (const key of facts) {
-      const term = document.createElement('dt')
-      term.textContent = factLabels[key]
-      const value = document.createElement('dd')
-      value.textContent = formatFact(key, row[key])
-      list.append(term, value)
+    body.querySelector('p').textContent = detail?.subtitle || row.upn || row.mail || ''
+    const sections = body.querySelector('.detailsections')
+    const blocks = detail?.sections?.length ? detail.sections : [{ title: 'Stammdaten', facts: Object.keys(factLabels).filter((key) => row[key] && key !== 'name').map((key) => ({ label: factLabels[key], value: formatFact(key, row[key]) })) }]
+    for (const section of blocks) {
+      const heading = document.createElement('h5')
+      heading.textContent = section.title
+      sections.append(heading)
+      if (section.facts?.length) {
+        const list = document.createElement('dl')
+        list.className = 'facts'
+        for (const item of section.facts) {
+          const term = document.createElement('dt')
+          term.textContent = item.label
+          const value = document.createElement('dd')
+          value.textContent = /^\d{4}-\d{2}-\d{2}T/.test(item.value) ? formatFact('created', item.value) : item.value
+          list.append(term, value)
+        }
+        sections.append(list)
+      }
+      if (section.rows?.length && section.columns?.length) {
+        const table = document.createElement('table')
+        table.className = 'detailtable'
+        const head = document.createElement('tr')
+        for (const column of section.columns) {
+          const cell = document.createElement('th')
+          cell.textContent = column.label
+          head.append(cell)
+        }
+        table.append(head)
+        for (const item of section.rows) {
+          const line = document.createElement('tr')
+          for (const column of section.columns) {
+            const cell = document.createElement('td')
+            cell.textContent = item[column.id] || '—'
+            line.append(cell)
+          }
+          table.append(line)
+        }
+        sections.append(table)
+      }
+      if (section.note) {
+        const note = document.createElement('p')
+        note.className = 'hint'
+        note.textContent = section.note
+        sections.append(note)
+      }
+    }
+    if (detail?.gaps?.length) {
+      const heading = document.createElement('h5')
+      heading.textContent = 'Nicht gelesen'
+      const note = document.createElement('p')
+      note.className = 'hint'
+      note.textContent = detail.gaps.join(' · ')
+      sections.append(heading, note)
     }
     body.querySelector('.hint').textContent = `${index + 1} / ${rows.length}`
     body.querySelectorAll('[data-step]').forEach((button) => {

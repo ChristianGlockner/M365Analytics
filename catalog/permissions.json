@@ -160,6 +160,16 @@
       "permissions": ["Exchange.ManageAsApp"]
     },
     {
+      "serviceKey": "azure",
+      "service": "Azure",
+      "workloadKey": "rbac",
+      "workload": "Azure-Rollen",
+      "status": "Verfuegbar",
+      "api": "Azure Resource Manager",
+      "purpose": "Rollenzuweisungen auf Abonnements lesen. Die App braucht dafür die Rolle Reader.",
+      "permissions": ["Reader"]
+    },
+    {
       "serviceKey": "powerplatform",
       "service": "Power Platform",
       "workloadKey": "powerplatform",

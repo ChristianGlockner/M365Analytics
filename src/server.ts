@@ -4,7 +4,7 @@ import { extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beginAdminLogin, takeAdminLogin } from './auth.ts'
 import { acquireToken, acquireTokenWithCertificate } from './graph.ts'
-import { describeUser } from './directory.ts'
+import { describeRecord, fixtureDetail } from './directory.ts'
 import { createApplication } from './provision.ts'
 import { compareFindingSets } from './evaluate.ts'
 import { loadCatalogs, runScan } from './scan.ts'
@@ -283,19 +283,50 @@ async function handleApi(
       send(res, 201, created)
       return
     }
-    const userCard = path.match(/^\/api\/connections\/([^/]+)\/users\/([^/]+)$/)
-    if (userCard && req.method === 'GET') {
-      const connection = getConnection(db, userCard[1], owner)
+    const recordCard = path.match(/^\/api\/connections\/([^/]+)\/records\/([^/]+)\/([^/]+)$/)
+    if (recordCard && req.method === 'GET') {
+      const connection = getConnection(db, recordCard[1], owner)
       if (!connection) return send(res, 404, { error: 'Verbindung nicht gefunden' })
-      const userId = decodeURIComponent(userCard[2])
-      if (!GUID.test(userId)) return send(res, 400, { error: 'Benutzer-Id fehlt' })
-      const token = connection.accessToken
-        || (connection.clientSecret ? await acquireToken(connection.tenantId || '', connection.clientId || '', connection.clientSecret) : '')
-        || (connection.certificatePem && connection.privateKeyPem
-          ? await acquireTokenWithCertificate(connection.tenantId || '', connection.clientId || '', connection.certificatePem, connection.privateKeyPem)
-          : '')
-      if (!token) return send(res, 400, { error: 'Keine Anmeldung für die Benutzerkarte.' })
-      send(res, 200, await describeUser(token, userId))
+      const resource = decodeURIComponent(recordCard[2])
+      const key = decodeURIComponent(recordCard[3])
+      if (!/^[a-z0-9.]+$/i.test(resource) || !key || key.length > 200) return send(res, 400, { error: 'Datensatz fehlt' })
+      if (connection.kind === 'fixture') {
+        const detail = fixtureDetail(resource, key)
+        if (detail) return send(res, 200, detail)
+        const latest = listScans(db, owner, connection.id)[0]
+        const scan = latest ? getScan(db, latest.id, owner) : undefined
+        const inventory = (scan?.summary as { inventory?: Record<string, { rows?: Record<string, string>[] }> } | undefined)?.inventory
+        const row = inventory?.[resource]?.rows?.find((item) => item.id === key || item.name === key)
+        if (!row) return send(res, 404, { error: 'Datensatz nicht gefunden' })
+        send(res, 200, {
+          name: row.name || key,
+          subtitle: row.upn || row.mail || '',
+          chips: [],
+          sections: [{ title: 'Stammdaten', facts: Object.entries(row).filter(([field]) => field !== 'name' && field !== 'id').map(([field, value]) => ({ label: field, value })) }],
+          gaps: [],
+        })
+        return
+      }
+      const mint = async (scope: string) => {
+        if (scope === 'https://graph.microsoft.com/.default' && connection.accessToken) return connection.accessToken
+        if (connection.clientSecret) return acquireToken(connection.tenantId || '', connection.clientId || '', connection.clientSecret, fetch, scope)
+        if (connection.certificatePem && connection.privateKeyPem) {
+          return acquireTokenWithCertificate(connection.tenantId || '', connection.clientId || '', connection.certificatePem, connection.privateKeyPem, fetch, scope)
+        }
+        return ''
+      }
+      const graph = await mint('https://graph.microsoft.com/.default')
+      if (!graph) return send(res, 400, { error: 'Keine Anmeldung für die Detailansicht.' })
+      const optional = async (scope: string) => {
+        try { return await mint(scope) } catch { return '' }
+      }
+      send(res, 200, await describeRecord({
+        graph,
+        azure: await optional('https://management.azure.com/.default'),
+        exchange: await optional('https://outlook.office365.com/.default'),
+        compliance: await optional('https://ps.compliance.protection.outlook.com/.default'),
+        tenantId: connection.tenantId || '',
+      }, resource, key))
       return
     }
     const scanCreate = path.match(/^\/api\/connections\/([^/]+)\/scans$/)

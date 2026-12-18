@@ -14,11 +14,12 @@ export async function acquireToken(
   clientId: string,
   clientSecret: string,
   fetchImpl: FetchLike = fetch,
+  scope = 'https://graph.microsoft.com/.default',
 ): Promise<string> {
   const body = new URLSearchParams({
     client_id: clientId,
     client_secret: clientSecret,
-    scope: 'https://graph.microsoft.com/.default',
+    scope,
     grant_type: 'client_credentials',
   })
   const response = await fetchImpl(`https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`, {
@@ -43,6 +44,7 @@ export async function acquireTokenWithCertificate(
   certificatePem: string,
   privateKeyPem: string,
   fetchImpl: FetchLike = fetch,
+  scope = 'https://graph.microsoft.com/.default',
 ): Promise<string> {
   const certificate = new X509Certificate(certificatePem)
   const now = Math.floor(Date.now() / 1000)
@@ -64,7 +66,7 @@ export async function acquireTokenWithCertificate(
   const assertion = `${header}.${payload}.${base64url(signer.sign(privateKeyPem))}`
   const body = new URLSearchParams({
     client_id: clientId,
-    scope: 'https://graph.microsoft.com/.default',
+    scope,
     grant_type: 'client_credentials',
     client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
     client_assertion: assertion,
