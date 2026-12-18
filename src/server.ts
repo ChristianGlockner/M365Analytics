@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { beginAdminLogin, takeAdminLogin } from './auth.ts'
 import { acquireToken, acquireTokenWithCertificate } from './graph.ts'
 import { describeRecord, fixtureDetail } from './directory.ts'
-import { createApplication } from './provision.ts'
+import { createApplication, grantReadRoles } from './provision.ts'
 import { compareFindingSets } from './evaluate.ts'
 import { loadCatalogs, runScan } from './scan.ts'
 import { readSettings, writeSettings } from './settings.ts'
@@ -13,6 +13,7 @@ import { dataDir, repoRoot } from './paths.ts'
 import {
   getConnection,
   getScan,
+  ensureLoginConnection,
   insertConnection,
   insertCustomer,
   listConnections,
@@ -21,10 +22,12 @@ import {
   listScans,
   openStore,
   saveAdminToken,
+  saveProvisionedApp,
   seedFixture,
 } from './store.ts'
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const revealed = new Map<string, { secret: string; appId: string; assigned: string[]; skipped: string[]; expires: number }>()
 
 const localOwner = 'local'
 const db = openStore(join(dataDir, 'analytics.db'))
@@ -127,12 +130,12 @@ function portOf(req: IncomingMessage) {
 async function exchangeCode(tenantId: string, clientId: string, secret: string, code: string, redirectUri: string, verifier: string) {
   const body = new URLSearchParams({
     client_id: clientId,
-    client_secret: secret,
     grant_type: 'authorization_code',
     code,
     redirect_uri: redirectUri,
     code_verifier: verifier,
   })
+  if (secret) body.set('client_secret', secret)
   const response = await fetch(`https://login.microsoftonline.com/${tenantId}/oauth2/v2.0/token`, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -178,7 +181,13 @@ async function handleApi(
         return
       }
       const redirectUri = `http://127.0.0.1:${portOf(req)}/api/auth/callback`
-      const location = beginAdminLogin({ tenantId, clientId, customerId, redirectUri })
+      const label = url.searchParams.get('label') || 'Tenant'
+      const provision = url.searchParams.get('provision') === '1'
+      if (!ensureLoginConnection(db, localOwner, { customerId, tenantId, clientId, label })) {
+        send(res, 404, { error: 'Mandant nicht gefunden' })
+        return
+      }
+      const location = beginAdminLogin({ tenantId, clientId, customerId, redirectUri, provision, label })
       res.writeHead(302, { location, 'cache-control': 'private, no-store' })
       res.end()
       return
@@ -193,15 +202,37 @@ async function handleApi(
       }
       const connection = listConnections(db, localOwner, pending.customerId).find((item) => item.clientId === pending.clientId)
       const stored = connection ? getConnection(db, connection.id, localOwner) : undefined
-      if (!stored?.clientSecret) {
-        send(res, 400, { error: 'Die Administrator-Anmeldung tauscht den Browser-Code mit dem Client-Secret. Ein Zertifikat gilt für die App-only-Anmeldung.' })
+      if (!stored) {
+        send(res, 400, { error: 'Die Anmeldung gehört zu keiner Verbindung.' })
         return
       }
       const redirectUri = `http://127.0.0.1:${portOf(req)}/api/auth/callback`
       const token = await exchangeCode(pending.tenantId, pending.clientId, stored.clientSecret || '', code, redirectUri, pending.verifier)
+      if (pending.provision) {
+        try {
+          const created = await createApplication(token, 'M365-Analytics', 'secret', '')
+          const roles = await grantReadRoles(token, created.appId, loadCatalogs().permissions)
+          saveProvisionedApp(db, stored.id, created.appId, created.secret, token)
+          const reveal = crypto.randomUUID()
+          revealed.set(reveal, { secret: created.secret, appId: created.appId, assigned: roles.assigned, skipped: roles.skipped, expires: Date.now() + 120_000 })
+          res.writeHead(302, { location: `/?reveal=${reveal}`, 'cache-control': 'private, no-store' })
+          res.end()
+        } catch (error) {
+          send(res, 502, { error: error instanceof Error ? error.message : 'Die App konnte nicht angelegt werden.' })
+        }
+        return
+      }
       saveAdminToken(db, stored.id, token)
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
       res.end('<!doctype html><title>M365 Analytics</title><p>Angemeldet. Dieses Fenster kann geschlossen werden.</p><script>location.replace("/")</script>')
+      return
+    }
+    const reveal = path.match(/^\/api\/provision\/([^/]+)$/)
+    if (reveal && req.method === 'GET') {
+      const row = revealed.get(reveal[1])
+      revealed.delete(reveal[1])
+      if (!row || row.expires < Date.now()) return send(res, 404, { error: 'Das Secret wurde bereits angezeigt oder ist abgelaufen.' })
+      send(res, 200, { appId: row.appId, secret: row.secret, assigned: row.assigned, skipped: row.skipped })
       return
     }
     if (req.method === 'POST' && path === '/api/apps') {
@@ -222,7 +253,9 @@ async function handleApi(
         return
       }
       if (!token) return send(res, 400, { error: 'Keine berechtigte Anmeldung zum Anlegen der App.' })
-      send(res, 201, await createApplication(token, String(body.displayName || 'M365-Analytics'), mode, certificatePem))
+      const created = await createApplication(token, String(body.displayName || 'M365-Analytics'), mode, certificatePem)
+      if (created.secret) saveProvisionedApp(db, connection.id, created.appId, created.secret, token)
+      send(res, 201, created)
       return
     }
     if (req.method === 'GET' && path === '/api/catalog/permissions') {

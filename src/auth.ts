@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
-const pending = new Map<string, { verifier: string; tenantId: string; clientId: string; customerId: string }>()
+const pending = new Map<string, { verifier: string; tenantId: string; clientId: string; customerId: string; provision: boolean; label: string }>()
 
 function base64url(buffer: Buffer) {
   return buffer.toString('base64').replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
@@ -24,6 +24,9 @@ export function authorizeUrl(input: {
     'https://graph.microsoft.com/Directory.Read.All',
     'https://graph.microsoft.com/Policy.Read.All',
     'https://graph.microsoft.com/Application.ReadWrite.All',
+    'https://graph.microsoft.com/AppRoleAssignment.ReadWrite.All',
+    'https://graph.microsoft.com/RoleManagement.ReadWrite.Directory',
+    'https://graph.microsoft.com/Directory.ReadWrite.All',
   ].join(' '))
   url.searchParams.set('code_challenge', input.challenge)
   url.searchParams.set('code_challenge_method', 'S256')
@@ -31,11 +34,11 @@ export function authorizeUrl(input: {
   return url.toString()
 }
 
-export function beginAdminLogin(input: { tenantId: string; clientId: string; customerId: string; redirectUri: string }) {
+export function beginAdminLogin(input: { tenantId: string; clientId: string; customerId: string; redirectUri: string; provision?: boolean; label?: string }) {
   const verifier = base64url(randomBytes(32))
   const challenge = base64url(createHash('sha256').update(verifier).digest())
   const state = randomUUID()
-  pending.set(state, { verifier, tenantId: input.tenantId, clientId: input.clientId, customerId: input.customerId })
+  pending.set(state, { verifier, tenantId: input.tenantId, clientId: input.clientId, customerId: input.customerId, provision: Boolean(input.provision), label: input.label || 'Tenant' })
   return authorizeUrl({ ...input, state, challenge })
 }
 

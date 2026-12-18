@@ -6,7 +6,7 @@ const titles = {
   flow: ['Policy Flow', 'Dieselbe Grafik wie in der Vorlage: Wer, Wo, Wann, Dann.'],
   cis: ['CIS Microsoft 365', 'Nur gelesene Kontrollen zählen.'],
   personal: ['Persönliche CA-Baseline', 'JSON-Vorlage aus dem Standards-Ordner.'],
-  access: ['Zugang', 'App-Registrierung mit Secret oder Zertifikat, oder Anmeldung als Administrator im Browser.'],
+  access: ['Zugang', 'Anmeldung als Global Admin per Autorisierungscode. Die App wird mit Secret angelegt, einmal angezeigt und verschlüsselt gespeichert.'],
   standards: ['Standards', 'CIS und weitere Vorgaben kommen aus dieser Liste. Ein Ordner oder eine Quelle wird beim nächsten Lauf gelesen.'],
   brand: ['Farben und Logo', 'Farben und Logo gelten für die ganze Oberfläche.'],
 }
@@ -16,7 +16,7 @@ const shortName = {
   intune: 'Intune', purview: 'Purview', defender: 'Defender', powerplatform: 'Power Platform', m365apps: 'M365 Apps', azure: 'Azure',
 }
 
-const state = { portals: [], settings: null, findings: [], coverage: [], inventory: {}, policies: [], customers: [], scanned: false, portalId: null, bladeId: null, page: 'home' }
+const state = { portals: [], permissions: null, settings: null, findings: [], coverage: [], inventory: {}, policies: [], customers: [], scanned: false, portalId: null, bladeId: null, page: 'home' }
 
 function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
@@ -505,7 +505,10 @@ function renderAccess() {
   const panel = document.querySelector('#accessPanel')
   const customer = state.customers[0]
   panel.innerHTML = `<h2>${t('Zugang')}</h2>
-    <p class="hint">Die Anmeldung als Administrator öffnet den Browser mit einem Autorisierungscode. Ein Gerätecode wird nicht verwendet. Die App kann danach mit einem Secret oder einem hinterlegten Zertifikat angelegt werden.</p>
+    <p class="hint">Die Anmeldung als Global Admin öffnet den Browser mit einem Autorisierungscode und PKCE. Ein Gerätecode wird nicht verwendet. Danach legt das Portal die App M365-Analytics mit einem Secret an, zeigt das Secret einmal und speichert es mit AES-256-GCM. Dieselbe Verschlüsselung gilt für Zertifikate, Token und alle abgerufenen Läufe.</p>
+    <h3>Wofür die App Rechte braucht</h3>
+    <table class="detailtable"><tr><th>Bereich</th><th>Recht</th><th>Wofür</th></tr>${(state.permissions?.workloads || []).filter((item) => item.status === 'Verfuegbar').flatMap((item) => item.permissions.map((value) => `<tr><td>${esc(item.service)} · ${esc(item.workload)}</td><td>${esc(value)}</td><td>${esc(item.purpose)}</td></tr>`)).join('')}</table>
+    <p class="hint">Verzeichnisrolle: ${(state.permissions?.directoryRoles || []).map((role) => `${esc(role.name)} — ${esc(role.purpose)}`).join(' ')} Azure Reader und die Power-Platform-Management-App werden im jeweiligen Portal zugewiesen, nicht als Graph-App-Rolle.</p>
     <div class="formgrid">
       <label class="field">Name<input id="accLabel" value="Tenant" /></label>
       <label class="field">Tenant-Id<input id="accTenant" /></label>
@@ -517,6 +520,7 @@ function renderAccess() {
     <div class="actions">
       <button class="btn primary" id="saveConn" type="button">${t('Speichern')}</button>
       <button class="btn" id="adminLogin" type="button">${t('Als Administrator anmelden')}</button>
+      <button class="btn primary" id="adminProvision" type="button">Als Global Admin anmelden und App anlegen</button>
       <button class="btn" id="createSecret" type="button">${t('App anlegen')} · ${t('Secret')}</button>
       <button class="btn" id="createCert" type="button">${t('App anlegen')} · ${t('Zertifikat')}</button>
     </div>
@@ -543,17 +547,41 @@ function renderAccess() {
       note.textContent = error.message
     }
   })
-  panel.querySelector('#adminLogin').addEventListener('click', () => {
+  const startLogin = (provision) => {
     if (!customer) return
     const params = new URLSearchParams({
       tenantId: panel.querySelector('#accTenant').value,
       clientId: panel.querySelector('#accClient').value,
       customerId: customer.id,
+      label: panel.querySelector('#accLabel').value || 'Tenant',
     })
+    if (provision) params.set('provision', '1')
     location.href = `/api/auth/start?${params}`
-  })
+  }
+  panel.querySelector('#adminLogin').addEventListener('click', () => startLogin(false))
+  panel.querySelector('#adminProvision').addEventListener('click', () => startLogin(true))
   panel.querySelector('#createSecret').addEventListener('click', () => createApp('secret'))
   panel.querySelector('#createCert').addEventListener('click', () => createApp('certificate'))
+}
+
+function showSecret(appId, secret, assigned, skipped) {
+  const body = document.createElement('div')
+  body.innerHTML = `<p>Diese Zeichenfolge wird nur jetzt angezeigt. Sie liegt danach verschlüsselt in der lokalen Datenbank.</p><p><b>App-Id</b></p><p></p><p><b>Secret</b></p><p></p>`
+  const values = body.querySelectorAll('p')
+  values[2].textContent = appId
+  values[4].textContent = secret
+  if (assigned.length) {
+    const list = document.createElement('p')
+    list.textContent = `Zugewiesen: ${assigned.join(' · ')}`
+    body.append(list)
+  }
+  if (skipped.length) {
+    const list = document.createElement('p')
+    list.className = 'hint'
+    list.textContent = `Nicht automatisch zugewiesen: ${skipped.join(' · ')}`
+    body.append(list)
+  }
+  openModal('Secret einmal anzeigen', body, [{ label: t('Schließen'), run: (modal) => modal.remove() }])
 }
 
 async function createApp(mode) {
@@ -565,7 +593,8 @@ async function createApp(mode) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ connectionId: id, displayName: 'M365-Analytics', mode, certificatePem: document.querySelector('#accCert')?.value || '' }),
     })
-    note.textContent = created.secret ? `${created.appId} · ${created.secret}` : created.appId
+    if (created.secret) showSecret(created.appId, created.secret, created.assigned || [], created.skipped || [])
+    else note.textContent = created.appId
   } catch (error) {
     note.textContent = error.message
   }
@@ -663,8 +692,21 @@ document.querySelector('#scan').addEventListener('click', async () => {
 onLang(() => { applyI18n(); show(state.page) })
 setTheme(localStorage.getItem('m365.theme') || 'light')
 state.portals = await getJson('/api/catalog/portals')
+state.permissions = await getJson('/api/catalog/permissions')
 state.settings = await getJson('/api/settings')
 applyBrand(state.settings.brand)
 renderNav()
 await loadConnections()
-show('home')
+const reveal = new URLSearchParams(location.search).get('reveal')
+if (reveal) {
+  history.replaceState({}, '', '/')
+  try {
+    const created = await getJson(`/api/provision/${reveal}`)
+    show('access')
+    showSecret(created.appId, created.secret, created.assigned || [], created.skipped || [])
+  } catch (error) {
+    show('access')
+    const note = document.querySelector('#accessNote')
+    if (note) note.textContent = error.message
+  }
+} else show('home')

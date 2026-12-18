@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
+import { decrypt, encrypt, isEncrypted } from './vault.ts'
 import type { CoverageEntry, Finding } from './types.ts'
 
 export type Customer = { id: string; name: string; createdAt: string }
@@ -82,7 +83,43 @@ export function openStore(path: string) {
   ] as const) {
     if (!connectionColumns.some((column) => column.name === name)) db.exec(`ALTER TABLE connections ADD COLUMN ${name} ${ddl}`)
   }
+  sealExisting(db)
   return db
+}
+
+function seal(value: string | null | undefined) {
+  if (!value) return null
+  return isEncrypted(value) ? value : encrypt(value)
+}
+
+function open(value: string | null | undefined) {
+  return value ? decrypt(value) : null
+}
+
+function sealExisting(db: DatabaseSync) {
+  const connections = db.prepare(
+    `SELECT id, client_secret AS clientSecret, certificate_pem AS certificatePem, private_key_pem AS privateKeyPem, access_token AS accessToken FROM connections`,
+  ).all() as { id: string; clientSecret: string | null; certificatePem: string | null; privateKeyPem: string | null; accessToken: string | null }[]
+  const update = db.prepare(`UPDATE connections SET client_secret = ?, certificate_pem = ?, private_key_pem = ?, access_token = ? WHERE id = ?`)
+  for (const row of connections) {
+    if ([row.clientSecret, row.certificatePem, row.privateKeyPem, row.accessToken].some((value) => value && !isEncrypted(value))) {
+      update.run(seal(row.clientSecret), seal(row.certificatePem), seal(row.privateKeyPem), seal(row.accessToken), row.id)
+    }
+  }
+  const scans = db.prepare(`SELECT id, summary_json AS summaryJson, error FROM scans`).all() as { id: string; summaryJson: string; error: string | null }[]
+  const updateScan = db.prepare(`UPDATE scans SET summary_json = ?, error = ? WHERE id = ?`)
+  for (const row of scans) {
+    if ((row.summaryJson && !isEncrypted(row.summaryJson) && row.summaryJson !== '{}') || (row.error && !isEncrypted(row.error))) {
+      updateScan.run(row.summaryJson && row.summaryJson !== '{}' ? seal(row.summaryJson) : row.summaryJson, seal(row.error), row.id)
+    }
+  }
+  const findings = db.prepare(`SELECT scan_id AS scanId, finding_id AS findingId, detail, evidence_json AS evidenceJson FROM findings`).all() as { scanId: string; findingId: string; detail: string; evidenceJson: string | null }[]
+  const updateFinding = db.prepare(`UPDATE findings SET detail = ?, evidence_json = ? WHERE scan_id = ? AND finding_id = ?`)
+  for (const row of findings) {
+    if (!isEncrypted(row.detail) || (row.evidenceJson && !isEncrypted(row.evidenceJson))) {
+      updateFinding.run(seal(row.detail), seal(row.evidenceJson), row.scanId, row.findingId)
+    }
+  }
 }
 
 export function seedFixture(db: DatabaseSync, ownerSub: string) {
@@ -129,7 +166,7 @@ function customerOwned(db: DatabaseSync, ownerSub: string, customerId: string) {
 }
 
 export function getConnection(db: DatabaseSync, id: string, ownerSub: string): Connection | undefined {
-  return db.prepare(
+  const row = db.prepare(
     `SELECT connections.id AS id, connections.customer_id AS customerId, connections.label AS label,
             connections.kind AS kind, connections.tenant_id AS tenantId, connections.client_id AS clientId,
             connections.client_secret AS clientSecret, connections.certificate_pem AS certificatePem,
@@ -139,6 +176,14 @@ export function getConnection(db: DatabaseSync, id: string, ownerSub: string): C
      JOIN customers ON customers.id = connections.customer_id
      WHERE connections.id = ? AND customers.owner_sub = ?`,
   ).get(id, ownerSub) as Connection | undefined
+  if (!row) return undefined
+  return {
+    ...row,
+    clientSecret: open(row.clientSecret),
+    certificatePem: open(row.certificatePem),
+    privateKeyPem: open(row.privateKeyPem),
+    accessToken: open(row.accessToken),
+  }
 }
 
 export function listConnections(db: DatabaseSync, ownerSub: string, customerId: string) {
@@ -183,16 +228,38 @@ export function insertConnection(
     row.kind,
     input.tenantId,
     input.clientId,
-    certificate ? null : input.clientSecret || null,
-    input.certificatePem || null,
-    input.privateKeyPem || null,
+    certificate ? null : seal(input.clientSecret),
+    seal(input.certificatePem),
+    seal(input.privateKeyPem),
     row.createdAt,
   )
   return { id: row.id, label: input.label, kind: row.kind }
 }
 
+export function ensureLoginConnection(
+  db: DatabaseSync,
+  ownerSub: string,
+  input: { customerId: string; tenantId: string; clientId: string; label: string },
+) {
+  const existing = listConnections(db, ownerSub, input.customerId).find((item) => item.clientId === input.clientId)
+  if (existing) return existing.id
+  if (!customerOwned(db, ownerSub, input.customerId)) return undefined
+  const id = crypto.randomUUID()
+  db.prepare(
+    `INSERT INTO connections (id, customer_id, label, kind, tenant_id, client_id, client_secret, created_at)
+     VALUES (?, ?, ?, 'admin', ?, ?, NULL, ?)`,
+  ).run(id, input.customerId, input.label || 'Tenant', input.tenantId, input.clientId, new Date().toISOString())
+  return id
+}
+
 export function saveAdminToken(db: DatabaseSync, connectionId: string, accessToken: string) {
-  db.prepare(`UPDATE connections SET access_token = ?, kind = CASE WHEN kind = 'fixture' THEN kind ELSE 'admin' END WHERE id = ?`).run(accessToken, connectionId)
+  db.prepare(`UPDATE connections SET access_token = ?, kind = CASE WHEN kind = 'fixture' THEN kind ELSE 'admin' END WHERE id = ?`).run(seal(accessToken), connectionId)
+}
+
+export function saveProvisionedApp(db: DatabaseSync, connectionId: string, clientId: string, clientSecret: string, accessToken: string) {
+  db.prepare(
+    `UPDATE connections SET client_id = ?, client_secret = ?, access_token = ?, kind = 'client_secret' WHERE id = ?`,
+  ).run(clientId, seal(clientSecret), seal(accessToken), connectionId)
 }
 
 export function insertScan(db: DatabaseSync, connectionId: string): ScanRow {
@@ -223,7 +290,7 @@ export function finishScan(
   const payload = { ...(summary as object), coverage }
   db.prepare(`UPDATE scans SET status = 'done', finished_at = ?, summary_json = ? WHERE id = ?`).run(
     finishedAt,
-    JSON.stringify(payload),
+    seal(JSON.stringify(payload)),
     scanId,
   )
   const insert = db.prepare(
@@ -239,8 +306,8 @@ export function finishScan(
       finding.severity,
       finding.status,
       finding.title,
-      finding.detail,
-      finding.evidence === undefined ? null : JSON.stringify(finding.evidence),
+      seal(finding.detail),
+      finding.evidence === undefined ? null : seal(JSON.stringify(finding.evidence)),
     )
   }
 }
@@ -248,7 +315,7 @@ export function finishScan(
 export function failScan(db: DatabaseSync, scanId: string, error: string) {
   db.prepare(`UPDATE scans SET status = 'error', finished_at = ?, error = ? WHERE id = ?`).run(
     new Date().toISOString(),
-    error,
+    seal(error),
     scanId,
   )
 }
@@ -264,7 +331,7 @@ export function getScan(db: DatabaseSync, id: string, ownerSub: string) {
      WHERE scans.id = ? AND customers.owner_sub = ?`,
   ).get(id, ownerSub) as ScanRow | undefined
   if (!row) return undefined
-  return { ...row, summary: JSON.parse(row.summaryJson || '{}') }
+  return { ...row, error: open(row.error), summary: JSON.parse(open(row.summaryJson) || '{}') }
 }
 
 export function listScans(db: DatabaseSync, ownerSub: string, connectionId: string) {
@@ -274,7 +341,7 @@ export function listScans(db: DatabaseSync, ownerSub: string, connectionId: stri
             summary_json AS summaryJson, error
      FROM scans WHERE connection_id = ? ORDER BY started_at DESC`,
   ).all(connectionId) as ScanRow[]
-  return rows.map((row) => ({ ...row, summary: JSON.parse(row.summaryJson || '{}') }))
+  return rows.map((row) => ({ ...row, summary: JSON.parse(open(row.summaryJson) || '{}') }))
 }
 
 export function listFindings(db: DatabaseSync, ownerSub: string, scanId: string): Finding[] {
@@ -290,7 +357,7 @@ export function listFindings(db: DatabaseSync, ownerSub: string, scanId: string)
     severity: row.severity,
     status: row.status,
     title: row.title,
-    detail: row.detail,
-    evidence: row.evidenceJson ? JSON.parse(row.evidenceJson) : undefined,
+    detail: open(row.detail) || '',
+    evidence: row.evidenceJson ? JSON.parse(open(row.evidenceJson) || 'null') : undefined,
   }))
 }
