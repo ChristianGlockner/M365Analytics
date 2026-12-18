@@ -9,6 +9,9 @@ const titles = {
   access: ['Zugang', 'Anmeldung als Global Admin per Autorisierungscode. Die App wird mit Secret angelegt, einmal angezeigt und verschlüsselt gespeichert.'],
   standards: ['Standards', 'CIS und weitere Vorgaben kommen aus dieser Liste. Ein Ordner oder eine Quelle wird beim nächsten Lauf gelesen.'],
   brand: ['Farben und Logo', 'Farben und Logo gelten für die ganze Oberfläche.'],
+  archive: ['Archiv', 'Jeder abgeschlossene Lauf bleibt verschlüsselt erhalten und wird über eine Prüfsumme kontrolliert.'],
+  changes: ['Änderungen', 'Unterschiede zwischen dem vorherigen und dem aktuellen Lauf.'],
+  audit: ['Protokoll', 'Anmeldungen, Prüfungen, Einstellungen und geöffnete Datensätze.'],
 }
 
 const shortName = {
@@ -69,6 +72,71 @@ function show(page) {
   if (page === 'standards') renderStandards()
   if (page === 'brand') renderBrand()
   if (page === 'access') renderAccess()
+  if (page === 'archive') renderArchive()
+  if (page === 'changes') renderChanges()
+  if (page === 'audit') renderAudit()
+}
+
+function connectionId() {
+  return document.querySelector('#connection').value
+}
+
+function when(value) {
+  if (!value) return '—'
+  return new Date(value).toLocaleString('de-AT', { timeZone: 'Europe/Vienna' })
+}
+
+async function renderArchive() {
+  const id = connectionId()
+  const rows = id ? await getJson(`/api/connections/${id}/archive`) : []
+  mountTable(document.querySelector('#archiveTable'), {
+    storage: 'm365.archive',
+    rows,
+    columns: [
+      { id: 'createdAt', label: 'Zeit', width: 190, text: (row) => when(row.createdAt) },
+      { id: 'scanId', label: 'Lauf', text: (row) => row.scanId },
+      { id: 'digest', label: 'Prüfsumme', text: (row) => row.digest },
+    ],
+    onOpen: async (row) => {
+      const archived = await getJson(`/api/archive/${row.id}`)
+      const body = document.createElement('div')
+      body.innerHTML = `<p>${archived.intact ? 'Die Prüfsumme stimmt.' : 'Die Prüfsumme stimmt nicht.'}</p><p></p>`
+      body.querySelectorAll('p')[1].textContent = `${archived.payload.summary?.organizationName || ''} · Befunde ${archived.payload.findings?.length || 0}`
+      openModal('Archiv', body, [{ label: t('Schließen'), run: (modal) => modal.remove() }])
+    },
+  })
+}
+
+async function renderChanges() {
+  const id = connectionId()
+  const rows = id ? await getJson(`/api/connections/${id}/changes`) : []
+  mountTable(document.querySelector('#changesTable'), {
+    storage: 'm365.changes',
+    rows,
+    columns: [
+      { id: 'at', label: 'Zeit', width: 190, text: (row) => when(row.at) },
+      { id: 'kind', label: 'Art', width: 110, text: (row) => row.kind },
+      { id: 'resource', label: 'Fläche', text: (row) => row.resource },
+      { id: 'recordKey', label: 'Datensatz', text: (row) => row.recordKey },
+      { id: 'field', label: 'Feld', text: (row) => row.field },
+      { id: 'before', label: 'Vorher', text: (row) => row.before || '—' },
+      { id: 'after', label: 'Nachher', text: (row) => row.after || '—' },
+    ],
+  })
+}
+
+async function renderAudit() {
+  const rows = await getJson('/api/audit')
+  mountTable(document.querySelector('#auditTable'), {
+    storage: 'm365.audit',
+    rows,
+    columns: [
+      { id: 'at', label: 'Zeit', width: 190, text: (row) => when(row.at) },
+      { id: 'action', label: 'Vorgang', text: (row) => row.action },
+      { id: 'target', label: 'Ziel', text: (row) => row.target },
+      { id: 'detail', label: 'Detail', text: (row) => row.detail ? JSON.stringify(row.detail) : '—' },
+    ],
+  })
 }
 
 function renderNav() {

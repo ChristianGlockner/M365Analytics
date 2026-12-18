@@ -37,4 +37,22 @@ test('secrets and collected rows are stored with AES-256-GCM', () => {
   assert.equal(stored.summary.includes('Geheim'), false)
   assert.equal(stored.detail.includes('Anna Berger'), false)
   assert.equal(listFindings(db, 'local', scan.id)[0]?.detail, 'Anna Berger')
+  const title = db.prepare(`SELECT title FROM findings WHERE scan_id = ?`).get(scan.id) as { title: string }
+  assert.equal(isEncrypted(title.title), true)
+  assert.equal(title.title.includes('Hinweis'), false)
+  const archived = db.prepare(`SELECT payload_json AS payload FROM archive`).get() as { payload: string }
+  assert.equal(isEncrypted(archived.payload), true)
+  assert.equal(archived.payload.includes('Geheim'), false)
+  const audit = db.prepare(`SELECT detail_json AS detail FROM audit_log WHERE action = 'Prüfung abgeschlossen'`).get() as { detail: string }
+  assert.equal(isEncrypted(audit.detail), true)
+})
+
+test('a second snapshot records encrypted field changes', async () => {
+  const { diffSnapshots } = await import('../src/journal.ts')
+  const changes = diffSnapshots(
+    { inventory: { 'entra.users': { rows: [{ id: 'u1', name: 'Anna', department: 'IT' }] } } },
+    { inventory: { 'entra.users': { rows: [{ id: 'u1', name: 'Anna', department: 'Vertrieb' }, { id: 'u2', name: 'Ben' }] } } },
+  )
+  assert.equal(changes.some((row) => row.kind === 'geändert' && row.field === 'department' && row.after === 'Vertrieb'), true)
+  assert.equal(changes.some((row) => row.kind === 'neu' && row.recordKey === 'u2'), true)
 })

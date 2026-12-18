@@ -11,8 +11,12 @@ import { loadCatalogs, runScan } from './scan.ts'
 import { readSettings, writeSettings } from './settings.ts'
 import { dataDir, repoRoot } from './paths.ts'
 import {
+  getArchive,
   getConnection,
   getScan,
+  listArchive,
+  listAudit,
+  listChanges,
   ensureLoginConnection,
   insertConnection,
   insertCustomer,
@@ -24,6 +28,7 @@ import {
   saveAdminToken,
   saveProvisionedApp,
   seedFixture,
+  writeAudit,
 } from './store.ts'
 
 const GUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -166,10 +171,12 @@ async function handleApi(
     if (req.method === 'PUT' && path === '/api/settings') {
       const body = await readBody(req)
       const current = readSettings()
-      send(res, 200, writeSettings({
+      const saved = writeSettings({
         brand: { ...current.brand, ...(body.brand as object || {}) },
         standards: Array.isArray(body.standards) ? body.standards as never : current.standards,
-      }))
+      })
+      writeAudit(db, localOwner, 'Einstellungen geändert', 'settings')
+      send(res, 200, saved)
       return
     }
     if (req.method === 'GET' && path === '/api/auth/start') {
@@ -232,6 +239,7 @@ async function handleApi(
       const row = revealed.get(reveal[1])
       revealed.delete(reveal[1])
       if (!row || row.expires < Date.now()) return send(res, 404, { error: 'Das Secret wurde bereits angezeigt oder ist abgelaufen.' })
+      writeAudit(db, localOwner, 'Secret einmal angezeigt', row.appId)
       send(res, 200, { appId: row.appId, secret: row.secret, assigned: row.assigned, skipped: row.skipped })
       return
     }
@@ -255,6 +263,7 @@ async function handleApi(
       if (!token) return send(res, 400, { error: 'Keine berechtigte Anmeldung zum Anlegen der App.' })
       const created = await createApplication(token, String(body.displayName || 'M365-Analytics'), mode, certificatePem)
       if (created.secret) saveProvisionedApp(db, connection.id, created.appId, created.secret, token)
+      else writeAudit(db, localOwner, 'App angelegt', connection.id, { appId: created.appId, mode })
       send(res, 201, created)
       return
     }
@@ -323,6 +332,7 @@ async function handleApi(
       const resource = decodeURIComponent(recordCard[2])
       const key = decodeURIComponent(recordCard[3])
       if (!/^[a-z0-9.]+$/i.test(resource) || !key || key.length > 200) return send(res, 400, { error: 'Datensatz fehlt' })
+      writeAudit(db, localOwner, 'Datensatz geöffnet', connection.id, { resource, key })
       if (connection.kind === 'fixture') {
         const detail = fixtureDetail(resource, key)
         if (detail) return send(res, 200, detail)
@@ -398,6 +408,27 @@ async function handleApi(
     const findings = path.match(/^\/api\/scans\/([^/]+)\/findings$/)
     if (findings && req.method === 'GET') {
       send(res, 200, listFindings(db, owner, findings[1]))
+      return
+    }
+    if (req.method === 'GET' && path === '/api/audit') {
+      send(res, 200, listAudit(db, owner))
+      return
+    }
+    const archiveList = path.match(/^\/api\/connections\/([^/]+)\/archive$/)
+    if (archiveList && req.method === 'GET') {
+      send(res, 200, listArchive(db, owner, archiveList[1]))
+      return
+    }
+    const changeList = path.match(/^\/api\/connections\/([^/]+)\/changes$/)
+    if (changeList && req.method === 'GET') {
+      send(res, 200, listChanges(db, owner, changeList[1]))
+      return
+    }
+    const archiveGet = path.match(/^\/api\/archive\/([^/]+)$/)
+    if (archiveGet && req.method === 'GET') {
+      const row = getArchive(db, owner, archiveGet[1])
+      if (!row) return send(res, 404, { error: 'Archiv nicht gefunden' })
+      send(res, 200, row)
       return
     }
     const compare = path.match(/^\/api\/scans\/([^/]+)\/compare\/([^/]+)$/)

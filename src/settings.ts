@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { dataDir, defaultBaselineDir } from './paths.ts'
+import { decrypt, encrypt, isEncrypted } from './vault.ts'
 
 export type BrandSettings = {
   product: string
@@ -49,7 +50,8 @@ function file() {
 
 export function readSettings(): AppSettings {
   try {
-    const parsed = JSON.parse(readFileSync(file(), 'utf8')) as Partial<AppSettings>
+    const raw = readFileSync(file(), 'utf8')
+    const parsed = JSON.parse(isEncrypted(raw.trim()) ? decrypt(raw.trim()) || '{}' : raw) as Partial<AppSettings>
     const base = defaults()
     return {
       brand: { ...base.brand, ...(parsed.brand || {}) },
@@ -71,7 +73,7 @@ export function writeSettings(next: AppSettings) {
     enabled: Boolean(item.enabled),
   })).filter((item) => item.id && item.name)
   const saved = { brand, standards }
-  writeFileSync(file(), JSON.stringify(saved, null, 2))
+  writeFileSync(file(), encrypt(JSON.stringify(saved)), { mode: 0o600 })
   return saved
 }
 
